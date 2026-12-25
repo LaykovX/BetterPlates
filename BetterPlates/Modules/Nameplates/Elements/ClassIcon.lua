@@ -281,8 +281,7 @@ function NP:Configure_ClassIcon(frame)
     end
 
     local style = GetClassIconStyle(classDB, family)
-    local petIcon, isSpell = self:GetPetIcon(frame)
-    if style == "CIRCLE" or (petIcon and not isSpell) or (frame.Health and frame.Health._bpRounded) then
+    if style == "CIRCLE" or (frame.Health and frame.Health._bpRounded) then
         HideClassIconOutline(icon)
         SetClassIconFrameBorder(icon, false)
     else
@@ -297,7 +296,7 @@ function NP:Update_ClassIcon(frame)
 
     self:Configure_ClassIcon(frame)
 
-    local petIcon, isSpell = self:GetPetIcon(frame)
+    local petIcon = self:GetPetIcon(frame)
     if not petIcon and not ClassIconAllowed(frame) then
         self:ClearClassIcon(frame)
         return
@@ -308,7 +307,7 @@ function NP:Update_ClassIcon(frame)
     local family = PlateIconFamily(frame)
     local style = GetClassIconStyle(classDB, family)
     local token = petIcon or frame.UnitClass
-    local rounded = style == "SQUARE" and (not petIcon or isSpell) and frame.Health and frame.Health._bpRounded
+    local rounded = style == "SQUARE" and frame.Health and frame.Health._bpRounded
     local texture = petIcon or GetClassIconTexture(frame.UnitClass, style)
     if not texture then
         self:ClearClassIcon(frame)
@@ -321,7 +320,7 @@ function NP:Update_ClassIcon(frame)
     elseif family == "friendly" and classDB.friendlyZoom ~= nil then
         zoom = classDB.friendlyZoom
     end
-    zoom = isSpell and 8 or petIcon and 0 or tonumber(zoom) or 0
+    zoom = petIcon and 8 or tonumber(zoom) or 0
     if zoom < 0 then zoom = 0 end
     if zoom > 20 then zoom = 20 end
 

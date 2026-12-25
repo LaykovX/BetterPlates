@@ -100,18 +100,18 @@ end
 function NP:IsMirrorImage(frame)
     local expires = mirrorOwners[frame.UnitName or ""]
     if not expires or GetTime() > expires then return false end
-    if not IsPlayerType(frame.UnitType) then return true end
-    -- The mage itself, or a plate still taken for a player: only the health tells them apart.
-    -- 100 or less is a percentage, not hit points.
+    -- The health tells them apart, not the type: a mage who comes back from Invisibility may look like an NPC
+    -- until its unit is known. 100 or less is a percentage, not hit points: only then does the type decide.
     local health = self:GetPlateMaxHealth(frame)
-    return health ~= nil and health > 100 and health < MIRROR_MAX_HEALTH
+    if not health or health <= 100 then return not IsPlayerType(frame.UnitType) end
+    return health < MIRROR_MAX_HEALTH
 end
 
 function NP:GetMinion(frame)
     local name = frame and frame.UnitName
     if not name then return nil end
     if self:IsMirrorImage(frame) then return "MIRROR_IMAGE" end
-    if frame.UnitType ~= "ENEMY_PLAYER" then return byName[name] end
+    if not IsPlayerType(frame.UnitType) then return byName[name] end
 end
 
 local IS_PET = 0x1000 + 0x100   -- TYPE_PET, CONTROL_PLAYER
@@ -126,7 +126,8 @@ function NP:LearnFromLog(eventType, sourceName, sourceFlags, destName, spellName
         if key == "MIRROR_IMAGE" and sourceName then
             mirrorOwners[string.match(sourceName, "^[^-]+")] = GetTime() + MIRROR_TIME
         end
-        if key and eventType == "SPELL_SUMMON" and destName and destName ~= sourceName
+        -- Images are named like their mage: learning that name would take the mage for one all session.
+        if key and key ~= "MIRROR_IMAGE" and eventType == "SPELL_SUMMON" and destName and destName ~= sourceName
             and not self:GetTotemInfoByName(destName) then
             byName[destName] = key
         end
@@ -169,9 +170,8 @@ function NP:GetPetIcon(frame)
     if db.enable == false or db.classIcons.pet == false then return nil end
     if self:GetLayoutUnitType(frame) == "NAME_ONLY" then return nil end
     local minion = self:GetMinion(frame)
-    if minion then return byKey[minion].icon, true end
+    if minion then return byKey[minion].icon end
     if frame.UnitType == "ENEMY_PET" or frame.UnitType == "FRIENDLY_PET" then
-        local icon = iconByKind[kindByName[frame.UnitName]]
-        return icon or PAW, icon ~= nil
+        return iconByKind[kindByName[frame.UnitName]] or PAW
     end
 end
