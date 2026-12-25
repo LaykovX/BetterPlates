@@ -22,15 +22,6 @@ Retail style nameplates for World of Warcraft 3.3.5a (Wrath of the Lich King). O
 
 Type `/bplates` to open the options.
 
-## Tests
-
-The tests load the whole addon in a simulated client. They need Python and `lupa` with Lua 5.1:
-
-```
-pip install lupa
-python tests/better_plates.py
-```
-
 ## Credits
 
 - The engine comes from [FruitPlates](https://github.com/Fruitdealer1337/FruitPlates) by Fruitdealer1337.
