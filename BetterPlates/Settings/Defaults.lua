@@ -20,10 +20,10 @@ BP.Defaults = {
         },
         auras = {
             petPlaces = {
-                bottom = { xOffset = 0, yOffset = 24, size = 19 },
-                center = { xOffset = 0, yOffset = 55, size = 30 },
-                left = { xOffset = -5, yOffset = 0, size = 20 },
-                right = { xOffset = 4, yOffset = 0, size = 20 },
+                bottom = { enable = true, xOffset = 0, yOffset = 24, size = 19 },
+                center = { enable = true, xOffset = 0, yOffset = 55, size = 30 },
+                left = { enable = true, xOffset = -5, yOffset = 0, size = 20 },
+                right = { enable = true, xOffset = 4, yOffset = 0, size = 20 },
             },
             blacklist = {
                 names = { ["blood frenzy"] = true, ["deep wounds"] = true, trauma = true },
@@ -125,6 +125,7 @@ BP.Defaults = {
         enable = true,
         font = "Default",
         friendlyAuras = {
+            cc = { enable = false, inClassIcon = true, xOffset = 0, yOffset = 45, size = 26 },
             blacklist = {
                 names = {},
                 spells = {},
@@ -279,8 +280,15 @@ BP.Defaults = {
             MIRROR_IMAGE = 0.5, GARGOYLE = 0.8, SPIRIT_WOLF = 0.6, ARMY = 0.5, BLOODWORM = 0.5, RUNE_WEAPON = 0.6,
             TREANT = 0.5, SHADOWFIEND = 0.6, WATER_ELEMENTAL = 0.7, SNAKES = 0.4, INFERNAL = 0.7, ELEMENTALS = 0.7,
         },
+        -- petShown and petHideInstances are those of the enemies.
         petHideInstances = true,
         petShown = {
+            HUNTER_PET = true, FELHUNTER = true, SUCCUBUS = true, FELGUARD = false, IMP = false, VOIDWALKER = false, GHOUL = true,
+            MIRROR_IMAGE = false, GARGOYLE = true, SPIRIT_WOLF = true, ARMY = false, BLOODWORM = false, RUNE_WEAPON = false,
+            TREANT = false, SHADOWFIEND = true, WATER_ELEMENTAL = false, SNAKES = false, INFERNAL = false, ELEMENTALS = false,
+        },
+        allyPetHideInstances = true,
+        allyPetShown = {
             HUNTER_PET = true, FELHUNTER = true, SUCCUBUS = true, FELGUARD = false, IMP = false, VOIDWALKER = false, GHOUL = true,
             MIRROR_IMAGE = false, GARGOYLE = true, SPIRIT_WOLF = true, ARMY = false, BLOODWORM = false, RUNE_WEAPON = false,
             TREANT = false, SHADOWFIEND = true, WATER_ELEMENTAL = false, SNAKES = false, INFERNAL = false, ELEMENTALS = false,

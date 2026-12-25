@@ -61,9 +61,13 @@ function NP:GetPetKind(frame) return kindByName[frame.UnitName] end
 function NP:IsPetShown(frame)
     local isPet = frame.UnitType == "ENEMY_PET" or frame.UnitType == "FRIENDLY_PET"
     local minion = self:GetMinion(frame)
-    if self.inDungeon and self.db.petHideInstances and (isPet or minion) then return false end
-    local key = minion or isPet and kindByName[frame.UnitName]
-    return not key or self.db.petShown[key] ~= false
+    if not isPet and not minion then return true end
+    local db, friendly = self.db, string.find(frame.UnitType or "", "^FRIENDLY")
+    local hide, shown = db.petHideInstances, db.petShown
+    if friendly then hide, shown = db.allyPetHideInstances, db.allyPetShown end
+    if self.inDungeon and hide then return false end
+    local key = minion or kindByName[frame.UnitName]
+    return not key or shown[key] ~= false
 end
 
 -- Hides the whole plate, click area included, and brings it back.

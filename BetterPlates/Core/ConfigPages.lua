@@ -88,7 +88,7 @@ local function PlayerPage(p, side, unit, ...)
     p:Check("Show class icon", "icons.classIcons." .. side)
     p:Break()
     local needs = "icons.classIcons." .. side
-    p:Choice("Position", needs .. "Side", SIDES, nil, needs)
+    p:Choice("Position", needs .. "Side", SIDES, side == "friendly" and "Above, it also shows over the friendly players reduced to the name." or nil, needs)
     p:Choice("Shape", needs .. "Style", SHAPES, nil, needs)
     p:Slider("Icon size", needs .. "Size", 8, 40, 1, nil, nil, needs)
 end
@@ -135,24 +135,38 @@ Config:AddPage("npc", "NPCs", function(p)
     p:Color("Friendly", "plateColors.friendlyNPC")
 end)
 
-Config:AddPage("pets", "Pets", function(p)
-    p:Header("Shown")
-    p:Check("Enemy pets", "cvar:nameplateShowEnemyPets")
-    p:Check("Friendly pets", "cvar:nameplateShowFriendlyPets")
-    p:Check("Enemy summons", "cvar:nameplateShowEnemyGuardians", "Gargoyle, mirror images, spirit wolves...")
-    p:Check("Friendly summons", "cvar:nameplateShowFriendlyGuardians", "Gargoyle, mirror images, spirit wolves...")
-    p:Check("Hide in raids and dungeons", "petHideInstances", "Pets and summons of both sides. Arenas and battlegrounds do not count.")
+-- A row of tabs: the pages reached from one entry of the list.
+local function Tabs(p, pages)
+    p:Columns(3)
+    for _, page in ipairs(pages) do
+        p:Tab(page[2], function() return Config.currentPage == page[1] end, function() Config:Select(page[1]) end)
+    end
+    p:Columns(2)
+end
 
-    p:Header("Pets and summons to show", "An unchecked one has no plate, on either side. The kind of a pet is known once you target it, mouse over it or it uses one of its abilities; until then it is shown.")
+local PET_PAGES = {{"pets", "Enemies"}, {"petsAllies", "Allies"}, {"petsLook", "Icon and size"}}
+
+local function PetPage(p, side, shown, hide)
+    Tabs(p, PET_PAGES)
+    p:Check("Show pets", "cvar:nameplateShow" .. side .. "Pets")
+    p:Check("Show summons", "cvar:nameplateShow" .. side .. "Guardians", "Gargoyle, mirror images, spirit wolves...")
+    p:Check("Hide in raids and dungeons", hide, "Arenas and battlegrounds do not count.")
+
+    p:Header("Pets and summons to show", "An unchecked one has no plate. The kind of a pet is known once you target it, mouse over it or it uses one of its abilities; until then it is shown.")
     local function SetAll(value)
-        return function() for _, info in ipairs(NP.PetList) do BP.db.nameplates.petShown[info.key] = value end Config:Changed() end
+        return function() for _, info in ipairs(NP.PetList) do BP.db.nameplates[shown][info.key] = value end Config:Changed() end
     end
     p:Button("All", SetAll(true))
     p:Button("None", SetAll(false))
     p:Columns(3)
-    for _, info in ipairs(NP.PetList) do p:Check(info.label, "petShown." .. info.key, nil, nil, info.icon) end
-    p:Columns(2)
+    for _, info in ipairs(NP.PetList) do p:Check(info.label, shown .. "." .. info.key, nil, nil, info.icon) end
+end
 
+Config:AddPage("pets", "Pets", function(p) PetPage(p, "Enemy", "petShown", "petHideInstances") end)
+Config:AddPage("petsAllies", "Pets", function(p) PetPage(p, "Friendly", "allyPetShown", "allyPetHideInstances") end, "pets")
+
+Config:AddPage("petsLook", "Pets", function(p)
+    Tabs(p, PET_PAGES)
     p:Header("Icon")
     p:Check("Show pet icon", "icons.classIcons.pet", "The spell for the summons, the felhunter and the succubus; a paw for the other pets.")
     p:Break()
@@ -170,7 +184,7 @@ Config:AddPage("pets", "Pets", function(p)
     for _, info in ipairs(NP.MinionList) do
         p:Slider(info.label, "minions." .. info.key, 0.3, 2, 0.05, true, nil, nil, info.icon)
     end
-end)
+end, "pets")
 
 Config:AddPage("totems", "Totems", function(p)
     p:Header("Shown")
@@ -209,41 +223,66 @@ Config:AddPage("totems", "Totems", function(p)
     end
 end)
 
-Config:AddPage("auras", "Buffs and debuffs", function(p)
-    local function Edit(group) return function() BP.AuraManager:Open(group) end end
-    p:Header("Enemies", "Each group has its own place around the plate. Open one to choose its spells, size and position.")
-    p:Check("Show on enemies", "auras.enable")
-    p:Check("Hide the permanent ones", "auras.hidePermanent", nil, "auras.enable")
-    p:Check("On enemy pets", "auras.units.enemyPet.enable", nil, "auras.enable")
-    p:Check("On NPCs", "auras.units.npcTarget.enable", nil, "auras.enable")
-    p:Check("Without targeting them", "auras.fromLog", "From the combat log. The time left is an estimate, and it is missing until the aura has been seen once on a target.")
-    p:Columns(3)
-    p:Button("Above: crowd control", Edit("center"))
-    p:Button("Left: interrupts", Edit("left"))
-    p:Button("Right: defensives", Edit("right"))
-    p:Button("Row: your debuffs", Edit("bottom"))
-    p:Button("Blacklist", Edit("blacklist"))
-    p:Columns(2)
-    local function Places(path)
-        for _, group in ipairs({{"center", "Crowd control"}, {"left", "Interrupts"}, {"right", "Defensives"}, {"bottom", "Your debuffs"}}) do
-            p:Slider(group[2] .. ": X", path .. group[1] .. ".xOffset", -200, 200, 1)
-            p:Slider(group[2] .. ": Y", path .. group[1] .. ".yOffset", -150, 200, 1)
-            p:Slider(group[2] .. ": size", path .. group[1] .. ".size", 8, 80, 1)
-        end
+-- Buffs and debuffs: a page for each kind of plate, and one group at a time to place.
+local AURA_PAGES = {{"auras", "Enemies"}, {"aurasPets", "Pets and summons"}, {"aurasAllies", "Allies"}}
+local AURA_GROUPS = {{"center", "Crowd control"}, {"left", "Interrupts"}, {"right", "Defensives"}, {"bottom", "Your debuffs"}}
+
+local function AuraGroups(p, path)
+    p:Header("What to show")
+    p:Columns(4)
+    for _, group in ipairs(AURA_GROUPS) do p:Check(group[2], path .. group[1] .. ".enable") end
+    p:Header("Position and size", "Pick a group to adjust it.")
+    p:Columns(4)
+    for _, group in ipairs(AURA_GROUPS) do
+        p:Tab(group[2], function() return Config.auraGroup == group[1] end, function()
+            Config.auraGroup = group[1]
+            p:Refresh()
+        end)
     end
     p:Columns(3)
-    Places("auras.priority.")
-    p:Header("Position and size on pets", "Pets and summons of both sides. The spells are those of the enemies.")
-    p:Columns(3)
-    Places("auras.petPlaces.")
-    p:Columns(2)
-    p:Header("Allies")
-    p:Check("Show on allies", "friendlyAuras.enable")
-    p:Check("On friendly pets and summons", "friendlyAuras.units.friendlyPet.enable", "Crowd control, interrupts, defensives and your own, as on the enemies.")
-    p:Columns(3)
-    p:Button("Spells and position", Edit("friendly"))
-    p:Button("Blacklist", Edit("friendlyBlacklist"))
+    local on = path .. "@.enable"
+    p:Slider("Position X", path .. "@.xOffset", -200, 200, 1, nil, nil, on)
+    p:Slider("Position Y", path .. "@.yOffset", -150, 200, 1, nil, nil, on)
+    p:Slider("Icon size", path .. "@.size", 8, 80, 1, nil, nil, on)
+end
+
+local function EditAuras(group) return function() BP.AuraManager:Open(group or Config.auraGroup) end end
+
+Config:AddPage("auras", "Buffs and debuffs", function(p)
+    Tabs(p, AURA_PAGES)
+    p:Check("Show on enemies", "auras.enable")
+    p:Check("On NPCs", "auras.units.npcTarget.enable", nil, "auras.enable")
+    p:Check("Hide the permanent ones", "auras.hidePermanent", "On pets and summons too.")
+    p:Check("Without targeting them", "auras.fromLog", "From the combat log. The time left is an estimate, and it is missing until the aura has been seen once on a target.")
+    AuraGroups(p, "auras.priority.")
+    p:Button("Spells of this group", EditAuras(), "The same spells count on pets and summons.")
+    p:Button("Blacklist", EditAuras("blacklist"))
 end)
+
+Config:AddPage("aurasPets", "Buffs and debuffs", function(p)
+    Tabs(p, AURA_PAGES)
+    p:Check("On enemy pets and summons", "auras.units.enemyPet.enable")
+    p:Check("On friendly pets and summons", "friendlyAuras.units.friendlyPet.enable")
+    AuraGroups(p, "auras.petPlaces.")
+end, "auras")
+
+Config:AddPage("aurasAllies", "Buffs and debuffs", function(p)
+    Tabs(p, AURA_PAGES)
+    local cc = "friendlyAuras.cc."
+    p:Header("Crowd control", "The position and the size count while it is not inside the class icon.")
+    p:Check("Show crowd control", cc .. "enable", "The spells are those of the crowd control group of the enemies.")
+    p:Check("Inside the class icon", cc .. "inClassIcon", "It covers the class icon while it lasts. If the ally has no class icon in sight, it goes to its own position.", cc .. "enable")
+    p:Columns(3)
+    p:Slider("Position X", cc .. "xOffset", -200, 200, 1, nil, nil, cc .. "enable")
+    p:Slider("Position Y", cc .. "yOffset", -150, 200, 1, nil, nil, cc .. "enable")
+    p:Slider("Icon size", cc .. "size", 8, 80, 1, nil, nil, cc .. "enable")
+    p:Header("Spells you choose")
+    p:Columns(2)
+    p:Check("Show on allies", "friendlyAuras.enable")
+    p:Break()
+    p:Button("Spells and position", EditAuras("friendly"))
+    p:Button("Blacklist", EditAuras("friendlyBlacklist"))
+end, "auras")
 
 Config:AddPage("cast", "Cast bar", function(p)
     p:Check("On enemies", Each("castbar.enable", "ENEMY_PLAYER", "ENEMY_NPC"))

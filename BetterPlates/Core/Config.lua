@@ -9,10 +9,11 @@ local ACCENT = {0.30, 0.70, 1}
 
 -- ---------------------------------------------------------------------------------------------
 -- Settings by path: "units.ENEMY_PLAYER.health.width", or "cvar:name" for a game option.
--- A widget reads the first path and writes all of them.
+-- A widget reads the first path and writes all of them. "@" stands for the aura group picked on the page.
+Config.auraGroup = "center"
 local function Split(path)
     local node, last = BP.db.nameplates, nil
-    for key in string.gmatch(path, "[^.]+") do
+    for key in string.gmatch(string.gsub(path, "@", Config.auraGroup), "[^.]+") do
         if last then node = node[last] end
         last = key
     end
@@ -363,6 +364,22 @@ function Page:Button(label, onClick, tip)
     return cell
 end
 
+-- One of several buttons in a row: the one isOn answers for is lit.
+function Page:Tab(label, isOn, onClick)
+    local cell = self:Button(label, function()
+        for _, widget in ipairs(self.widgets) do
+            if widget.number then widget.number:ClearFocus() end   -- a number being typed belongs to the old tab
+        end
+        onClick()
+    end)
+    local button = cell.button
+    function cell:Refresh()
+        if isOn() then button:SetBackdropColor(0.10, 0.20, 0.32, 1) else button:SetBackdropColor(0.10, 0.11, 0.14, 1) end
+        button.label:SetTextColor(unpack(isOn() and ACCENT or {0.88, 0.90, 0.94}))
+    end
+    return cell
+end
+
 -- One line: the texts it is for have no line breaks, and the box scrolls sideways.
 function Page:Edit()
     local cell = self:Cell("EditBox", 26)
@@ -389,9 +406,11 @@ function Page:Refresh()
     end
 end
 
-function Config:AddPage(key, title, build)
-    self.order[#self.order + 1] = {key = key, title = title, build = build}
-    self.order[key] = self.order[#self.order]
+-- parent: the page is reached from that one and has no place of its own in the list.
+function Config:AddPage(key, title, build, parent)
+    local info = {key = key, title = title, build = build, parent = parent}
+    if not parent then self.order[#self.order + 1] = info end
+    self.order[key] = info
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -474,13 +493,13 @@ function Config:Select(key)
     end
     if self.current then self.current.body:Hide() end
     BP.AuraManager:CloseMenu()
-    self.current, self.currentKey = page, key
+    self.current, self.currentPage, self.currentKey = page, key, info.parent or key
     self.scroll:SetScrollChild(page.body)
     page.body:Show()
     page:Refresh()
     self.title:SetText(L[info.title])
     for name, tab in pairs(self.tabs) do
-        if name == key then
+        if name == self.currentKey then
             tab:SetBackdropColor(0.10, 0.20, 0.32, 1)
             tab:SetBackdropBorderColor(0.22, 0.48, 0.72, 1)
         else
@@ -496,7 +515,7 @@ function Config:Toggle()
     if not self.window then self:CreateWindow() end
     if self.window:IsShown() then self.window:Hide() return end
     self.window:Show()
-    self:Select(self.currentKey or self.order[1].key)
+    self:Select(self.currentPage or self.order[1].key)
 end
 
 -- Entry in the game's own options.

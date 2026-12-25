@@ -2569,8 +2569,8 @@ local coreEvents = {
 }
 
 local function ConfigureAuraEvents(self)
-    local pets = self.db.friendlyAuras.units.friendlyPet.enable ~= false
-    if self.db.auras.enable ~= false or self.db.friendlyAuras.enable ~= false or pets then
+    local pets = self:ArePetAurasOn()
+    if self.db.auras.enable ~= false or self.db.friendlyAuras.enable ~= false or self.db.friendlyAuras.cc.enable or pets then
         self.Driver:RegisterEvent("UNIT_AURA")
     else
         self.Driver:UnregisterEvent("UNIT_AURA")

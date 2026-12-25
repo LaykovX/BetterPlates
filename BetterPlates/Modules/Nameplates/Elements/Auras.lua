@@ -92,15 +92,21 @@ local function GetUnitDB(db, unitType)
 end
 
 -- Friendly players have a row of chosen spells. Friendly pets show the groups of the enemies (crowd control,
--- interrupts, defensives, your own), with a switch of their own that needs neither of the two main ones.
-local function GetAuraSettings(settings, unitType)
-    if unitType == "FRIENDLY_PET" then
-        local unitDB = settings.friendlyAuras.units.friendlyPet
+-- interrupts, defensives, your own). The pets and summons of each side have a switch of their own that needs
+-- neither of the two main ones.
+local function GetAuraSettings(settings, unitType, isMinion)
+    local friendly = unitType == "FRIENDLY_PET" or isMinion and unitType == "FRIENDLY_NPC"
+    if friendly or isMinion or unitType == "ENEMY_PET" then
+        local unitDB = friendly and settings.friendlyAuras.units.friendlyPet or settings.auras.units.enemyPet
         return settings.auras, unitDB, unitDB.enable ~= false
     end
     local db = unitType == "FRIENDLY_PLAYER" and settings.friendlyAuras or settings.auras
     local unitDB = unitType == "FRIENDLY_PLAYER" and db.units.friendlyPlayer or GetUnitDB(db, unitType)
     return db, unitDB, db.enable ~= false and unitDB ~= nil and unitDB.enable ~= false
+end
+
+function NP:ArePetAurasOn()
+    return self.db.auras.units.enemyPet.enable ~= false or self.db.friendlyAuras.units.friendlyPet.enable ~= false
 end
 
 local function IsFriendlyAuraWhitelisted(db, name, spellID)
@@ -601,7 +607,7 @@ function NP:Configure_Auras(frame)
     if frame and frame.isTotemPlate then return end
     if not frame or not frame.Auras then return end
 
-    local _, _, enabled = GetAuraSettings(self.db, frame.UnitType)
+    local _, _, enabled = GetAuraSettings(self.db, frame.UnitType, self:GetMinion(frame))
     if not enabled then
         frame.Auras:Hide()
         return
@@ -961,8 +967,8 @@ end
 local function RenderGroup(auras, parent, records, db, key, icons, places)
     local slot=GetPrioritySlotDB(db,key)
     local maxIcons=math.max(1,math.min(10,math.floor(tonumber(slot.maxIcons) or (key=="bottom" and 6 or key=="right" and 2 or 1))))
-    local shown=slot.enable~=false and math.min(#records,maxIcons) or 0
     local place=places and places[key] or slot
+    local shown=place.enable~=false and math.min(#records,maxIcons) or 0
     local size,spacing=tonumber(place.size) or 20,tonumber(slot.spacing) or 2
     local x,y=tonumber(place.xOffset) or 0,tonumber(place.yOffset) or 0
     local growth=slot.growth or (key=="left" and "LEFT" or key=="right" and "RIGHT" or "CENTER")
@@ -1080,10 +1086,91 @@ function NP:Update_Auras_Priority(frame, records, db, unitDB, unit)
     auras:Show()
 end
 
+-- Crowd control on a friendly player: one icon, in a place of its own or over the class icon. It has its own
+-- frame because it does not depend on the row of chosen spells.
+local ccRecords, ccPool, ccCount = {}, {}, 0
+
+function NP:FindFriendlyCC(frame)
+    local source = self:GetAuraUnit(frame) or self:GetLoggedAuras(frame)
+    if not source then return nil end
+    ScanAuras(frame, source, self.db.auras, ccRecords, ccPool)
+    local best
+    for _, record in ipairs(ccRecords) do
+        if record.group == "center" and (not best or SortPriorityAuras(record, best)) then best = record end
+    end
+    return best
+end
+
+function NP:Update_FriendlyCC(frame)
+    local cc = frame.CrowdControl
+    local on = self.db.friendlyAuras.cc.enable and frame.UnitType == "FRIENDLY_PLAYER"
+    local record = on and self:FindFriendlyCC(frame)
+    if not record then
+        if cc then cc.icon:Hide(); cc.active = nil end
+        return
+    end
+    if not cc then
+        cc = CreateFrame("Frame", nil, frame)
+        cc:SetAllPoints(frame)
+        cc.Owner = frame
+        cc.icon = ConstructIcon(cc)
+        ccCount = ccCount + 1
+        local name = "BetterPlatesCrowdControl" .. ccCount   -- SetPortraitToTexture asks for a name
+        cc.round = cc.icon:CreateTexture(name, "ARTWORK")
+        cc.round:SetAllPoints(cc.icon)
+        cc.roundName = name
+        frame.CrowdControl = cc
+    end
+    local db = self.db.auras
+    ApplyRecordToIcon(cc.icon, record, db, self.db.friendlyAuras.cc.size, db.priority.center)
+    ApplyPriorityHighlight(cc.icon, record.highlight, db, record.effect)
+    cc.texture, cc.active, cc.place = record.icon, true, nil
+    cc.icon:Show()
+    self:Place_FriendlyCC(frame)
+end
+
+-- Runs with the class icon too: it may come and go while the crowd control lasts.
+function NP:Place_FriendlyCC(frame)
+    local cc = frame.CrowdControl
+    if not cc or not cc.active then return end
+    local db, class, icon = self.db.friendlyAuras.cc, frame.ClassIcon, cc.icon
+    local place = db.inClassIcon and class:IsShown() and class._bpStyle or not self:IsNameOnly(frame) and "OWN" or "NONE"
+    if cc.place == place then return end
+    cc.place = place
+    cc:SetAlpha(place == "NONE" and 0 or 1)   -- hidden it would lose its time
+    if place == "NONE" then return end
+
+    local round = place == "CIRCLE" and pcall(SetPortraitToTexture, cc.roundName, cc.texture)
+    icon:ClearAllPoints()
+    if place == "OWN" then
+        icon:SetWidth(db.size)
+        icon:SetHeight(db.size)
+        icon:SetPoint("CENTER", frame.Health, "TOP", db.xOffset, db.yOffset)
+    else
+        local inset = place == "CIRCLE" and class:GetWidth() * 0.08 or 0   -- the ring stays in sight
+        icon:SetPoint("TOPLEFT", class, "TOPLEFT", inset, -inset)
+        icon:SetPoint("BOTTOMRIGHT", class, "BOTTOMRIGHT", -inset, inset)
+    end
+    icon:SetFrameLevel(class:GetFrameLevel() + 5)
+    self.SetIconBorder(icon, not round)
+    local slot = self.db.auras.priority.center
+    if round then
+        ResetIconVisuals(icon)   -- outline, glow and swipe are square
+        slot = {showSwipe = false, showDuration = slot.showDuration}
+        cc.round:Show()
+        icon.Icon:Hide()
+    else
+        cc.round:Hide()
+        icon.Icon:Show()
+    end
+    icon._bpAuraSlot = slot
+end
+
 function NP:Update_Auras(frame, reason, eventUnit)
     if frame and frame.isTotemPlate then return end
     if not frame or not frame.Auras then return end
     if frame.previewAuras then frame.previewAuras:Update_Auras(frame) return end
+    self:Update_FriendlyCC(frame)
     if self:IsNameOnly(frame) then self:Clear_Auras(frame) return end
 
     if self.AuraTestEnabled and self.AuraTestFrame == frame then
@@ -1096,7 +1183,7 @@ function NP:Update_Auras(frame, reason, eventUnit)
     end
 
     local isFriendlyAuraPlate = frame.UnitType == "FRIENDLY_PLAYER"
-    local db, unitDB, enabled = GetAuraSettings(self.db, frame.UnitType)
+    local db, unitDB, enabled = GetAuraSettings(self.db, frame.UnitType, self:GetMinion(frame))
     if not enabled then
         self:Clear_Auras(frame)
         return

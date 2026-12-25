@@ -9,12 +9,28 @@ function BP:UpgradeProfile(nameplates)
     db.where = nil
 end
 
+-- The allies used the list of the enemies before they had their own.
+local function SplitPetLists(nameplates)
+    nameplates.allyPetHideInstances = nameplates.petHideInstances
+    for key, shown in pairs(nameplates.petShown) do nameplates.allyPetShown[key] = shown end
+end
+
+-- The same for a text from before the pets had switches for their auras.
+local function SplitAuraSwitches(auras)
+    for key, place in pairs(auras.petPlaces) do place.enable = auras.priority[key].enable end
+    if auras.enable == false then auras.units.enemyPet.enable = false end
+end
+
 function BP:InitializeDatabase()
     if type(BetterPlatesDB) ~= "table" then BetterPlatesDB = {} end
     local saved = BetterPlatesDB.profile
-    saved = type(saved) == "table" and type(saved.nameplates) == "table" and saved.nameplates.auras
-    -- The pets used the places and sizes of the enemies: what they have not got of their own starts from there.
+    saved = type(saved) == "table" and type(saved.nameplates) == "table" and saved.nameplates
+    local oneList = saved and saved.allyPetShown == nil
+    saved = saved and saved.auras
+    -- The pets used the switches, places and sizes of the enemies: what they have not got of their own starts from there.
     local shared = {}
+    local hadSwitches = type(saved) == "table" and type(saved.petPlaces) == "table" and type(saved.petPlaces.center) == "table"
+        and saved.petPlaces.center.enable ~= nil
     if type(saved) == "table" then
         for key, place in pairs(self.Defaults.nameplates.auras.petPlaces) do
             local own = type(saved.petPlaces) == "table" and saved.petPlaces[key]
@@ -27,6 +43,9 @@ function BP:InitializeDatabase()
     self.db = BetterPlatesDB.profile
     local auras = self.db.nameplates.auras
     for _, at in ipairs(shared) do auras.petPlaces[at[1]][at[2]] = auras.priority[at[1]][at[2]] end
+    -- "Show on enemies" switched the pets too, before their groups had switches.
+    if type(saved) == "table" and saved.enable == false and not hadSwitches then auras.units.enemyPet.enable = false end
+    if oneList then SplitPetLists(self.db.nameplates) end
     self:UpgradeProfile(self.db.nameplates)
     if self.CompileAuraRules then self:CompileAuraRules() end
     self.debug = self.db.debug and true or false
@@ -60,7 +79,8 @@ local floor = math.floor
 -- A profile as text: what differs from the defaults, in the format of LaykovUI/Serialize.lua.
 -- The text comes from other people: it is parsed, never run.
 -- A change of the defaults needs a new prefix, and the old values for the texts already out there.
-local PREFIX, FIRST_PREFIX = "BPP2:", "BPP1:"
+-- BPP2 had one list of pets for both sides, and one set of switches for the auras of enemies and pets.
+local PREFIX, SHARED_PREFIX, FIRST_PREFIX = "BPP3:", "BPP2:", "BPP1:"
 
 local function Write(v, out)
     local kind = type(v)
@@ -183,7 +203,7 @@ end
 function BP:ReadProfile(text)
     text = string.gsub(text or "", "%s", "")
     local prefix = text:sub(1, #PREFIX)
-    if prefix ~= PREFIX and prefix ~= FIRST_PREFIX then return nil end
+    if prefix ~= PREFIX and prefix ~= SHARED_PREFIX and prefix ~= FIRST_PREFIX then return nil end
     local ok, profile = pcall(function()
         local raw = Decode(text:sub(#PREFIX + 1))
         local data, stop = Read(raw, 1, 0)
@@ -191,6 +211,10 @@ function BP:ReadProfile(text)
         DropWrongTypes(data, self.Defaults.nameplates)
         if prefix == FIRST_PREFIX then data = self:MergeDefaults(self.FirstDefaults, data) end
         data = self:MergeDefaults(self.Defaults.nameplates, data)
+        if prefix ~= PREFIX then
+            SplitPetLists(data)
+            SplitAuraSwitches(data.auras)
+        end
         self:UpgradeProfile(data)
         DropBadRules(data.auras.manager.overrides)
         DropBadRules(data.friendlyAuras.rules)

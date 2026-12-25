@@ -16,6 +16,12 @@ local renderer = setmetatable({
     Update_Auras = function(self, frame)
         local render = frame.UnitType == "FRIENDLY_PLAYER" and self.RenderFriendlyTestAuras or self.RenderTestAuras
         if Config.currentKey ~= "auras" or not render(self, frame) then self:Clear_Auras(frame) end
+        self:Update_FriendlyCC(frame)
+    end,
+    FindFriendlyCC = function()
+        if Config.currentKey ~= "auras" then return nil end
+        local _, _, icon = GetSpellInfo(118)
+        return {icon = icon, duration = 10, expiration = GetTime() + 10}
     end,
     Update_CastBar = function(self, frame)
         local bar, unitDB = frame.CastBar, self:GetLayoutUnitDB(frame)
@@ -46,6 +52,8 @@ local SAMPLES = {
     npc = {HOSTILE, {name = "Boar", type = "ENEMY_NPC", reaction = 4}, {name = "Innkeeper", type = "FRIENDLY_NPC", reaction = 5}},
     pets = {PET, {name = "Ebon Gargoyle", type = "ENEMY_NPC", reaction = 2}, {name = "Mirror Image", type = "ENEMY_NPC", reaction = 2},
         {name = "Spirit Wolf", type = "ENEMY_NPC", reaction = 2}},
+    petsAllies = {{name = "Broken Tooth", type = "FRIENDLY_PET", reaction = 5}, {name = "Ebon Gargoyle", type = "FRIENDLY_NPC", reaction = 5},
+        {name = "Mirror Image", type = "FRIENDLY_NPC", reaction = 5}, {name = "Spirit Wolf", type = "FRIENDLY_NPC", reaction = 5}},
     totems = {{name = "Tremor Totem", type = "ENEMY_NPC", reaction = 2}, {name = "Grounding Totem", type = "ENEMY_NPC", reaction = 2},
         {name = "Mana Tide Totem", type = "FRIENDLY_NPC", reaction = 5}},
     auras = {MAGE, PRIEST, {name = "Broken Tooth", type = "FRIENDLY_PET", reaction = 5}},
@@ -91,7 +99,7 @@ end
 
 function Config:UpdatePreview()
     if not self.preview or not self.window:IsShown() then return end
-    local samples = SAMPLES[self.currentKey]
+    local samples = SAMPLES[self.currentPage] or SAMPLES[self.currentKey]
     local width = self.preview.box:GetWidth() / #samples
     for i = 1, math.max(#samples, #self.preview.plates) do
         local entry = self.preview.plates[i]

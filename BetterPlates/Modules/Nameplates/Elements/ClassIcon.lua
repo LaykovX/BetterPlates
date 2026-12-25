@@ -50,10 +50,15 @@ local function GetClassIconTexture(class, style)
     return CLASS_ICON_TEXTURES[class]
 end
 
+-- Above a friendly player the icon stands on the name, with or without the bar.
+local function IsAboveName(frame)
+    return frame.UnitType == "FRIENDLY_PLAYER" and NP.db.icons.classIcons.friendlySide == "TOP"
+end
+
 local function ClassIconAllowed(frame)
     if not frame or not frame.UnitClass then return false end
     if frame.UnitType ~= "ENEMY_PLAYER" and frame.UnitType ~= "FRIENDLY_PLAYER" then return false end
-    if NP:GetLayoutUnitType(frame) == "NAME_ONLY" then return false end
+    if NP:GetLayoutUnitType(frame) == "NAME_ONLY" and not IsAboveName(frame) then return false end
     if frame.UnitType == "FRIENDLY_PLAYER" and not NP:IsFriendlyClassStylingAllowed(frame) then return false end
     if frame.unit and UnitExists(frame.unit) and not UnitIsPlayer(frame.unit) then return false end
 
@@ -95,6 +100,8 @@ local function SetClassIconFrameBorder(icon, shown)
     if icon.borderright then icon.borderright[method](icon.borderright) end
 end
 
+NP.SetIconBorder = SetClassIconFrameBorder
+
 function NP:ClearClassIcon(frame)
     local icon = frame and frame.ClassIcon
     if not icon then return end
@@ -108,6 +115,7 @@ function NP:ClearClassIcon(frame)
     icon._bpBottom = nil
     if icon:IsShown() then
         icon:Hide()
+        self:Place_FriendlyCC(frame)
     end
 end
 
@@ -242,12 +250,22 @@ function NP:Configure_ClassIcon(frame)
     local parent = frame.Health or frame
     local baseLevel = (frame.Health and frame.Health:GetFrameLevel()) or frame:GetFrameLevel() or 1
     local side = classDB[family .. "Side"]
+    local rise = 14   -- room for the name
+    if family == "friendly" and IsAboveName(frame) then
+        local name = self:GetLayoutUnitDB(frame).name
+        rise = 2
+        if name.enable then
+            if name.parent == "Nameplate" then parent = frame end
+            rise = (name.yOffset or 0) + 4 + name.fontSize
+        end
+    end
     if icon._bpLayoutFamily ~= family
         or icon._bpLayoutSide ~= side
         or icon._bpLayoutParent ~= parent
         or icon._bpLayoutSize ~= size
         or icon._bpLayoutX ~= x
         or icon._bpLayoutY ~= y
+        or icon._bpLayoutRise ~= rise
         or icon._bpLayoutLevel ~= baseLevel + 80 then
         icon:ClearAllPoints()
         icon:SetParent(frame)
@@ -268,7 +286,7 @@ function NP:Configure_ClassIcon(frame)
         elseif side == "RIGHT" then
             icon:SetPoint("LEFT", parent, "RIGHT", x + 4, y)
         else
-            icon:SetPoint("BOTTOM", parent, "TOP", x, y + 14)
+            icon:SetPoint("BOTTOM", parent, "TOP", x, y + rise)
         end
         icon._bpLayoutSide = side
 
@@ -277,6 +295,7 @@ function NP:Configure_ClassIcon(frame)
         icon._bpLayoutSize = size
         icon._bpLayoutX = x
         icon._bpLayoutY = y
+        icon._bpLayoutRise = rise
         icon._bpLayoutLevel = baseLevel + 80
     end
 
@@ -357,6 +376,7 @@ function NP:Update_ClassIcon(frame)
         BP:ApplyRoundedIcon(icon, icon.Texture, rounded, texture, left, right, top, bottom)
     end
     if not icon:IsShown() then icon:Show() end
+    self:Place_FriendlyCC(frame)
 end
 
 function NP:Construct_ClassIcon(parent)

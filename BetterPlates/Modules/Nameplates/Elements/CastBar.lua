@@ -429,7 +429,7 @@ function NP:COMBAT_LOG_EVENT_UNFILTERED(event, ...)
 
     if guidKey then self.CastInterrupts[guidKey] = info end
     if nameKey then self.CastInterruptsByName[nameKey] = info end
-    if self.db.auras.enable ~= false or self.db.friendlyAuras.units.friendlyPet.enable ~= false then
+    if self.db.auras.enable ~= false or self:ArePetAurasOn() then
         self:RegisterInterruptLockout(destGUID, destName, spellID, spellName)
     end
 
