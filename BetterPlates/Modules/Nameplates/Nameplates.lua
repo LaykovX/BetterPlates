@@ -54,6 +54,7 @@ local plateID = 0
 -- Keep cheap visual updates fast; slower identity/layout work is budgeted.
 local HEAVY_UPDATE_INTERVAL = 0.05
 local HEAVY_UPDATES_PER_FRAME = 5
+local HEAVY_MAX_WAIT = 0.25   -- the plates come in the same order every frame: without it the last ones could wait forever
 local MOUSEOVER_PROBE_DURATION = 0.14
 local MOUSEOVER_PROBE_INTERVAL = 0.015
 local NATIVE_HIDE_INTERVAL = 0.15
@@ -1463,6 +1464,36 @@ function NP:SetPlateFrameLevel(frame, isTarget)
     if frame.Auras then self:Configure_Auras(frame) end
 end
 
+-- The client gives the clicks to the plate under the mouse by its size alone (SetHitRectInsets does nothing on it),
+-- and hangs it from its top. So it grows to cover the icon of the pet, the part above the bar raises it
+-- (Stacking.lua), and the drawing goes down as much: nothing moves on the screen.
+-- Same places as in Configure_ClassIcon, from the top center of the plate. Returns the room above, below and aside.
+function NP:GetPetIconRoom(healthDB, width, height, scale)
+    local db = self.db.icons.classIcons
+    local half = db.petSize / 2
+    local x = (healthDB.xOffset or 0) + db.petXOffset
+    local y = (healthDB.yOffset or 0) + db.petYOffset
+    if db.petSide == "LEFT" or db.petSide == "RIGHT" then
+        x = x + (healthDB.width / 2 + 4 + half) * (db.petSide == "LEFT" and -1 or 1)
+        y = y - healthDB.height / 2
+    else
+        y = y + 14 + half
+    end
+    return math.max(0, (y + half) * scale), math.max(0, -(y - half) * scale - height),
+        math.max(0, (math.abs(x) + half) * scale - width / 2)
+end
+
+function NP:SetPlateLift(plate, lift)
+    local frame = plate.UnitFrame
+    local scale = frame._bpScale or 1
+    if (plate._bpLift or 0) == lift and (lift == 0 or plate._bpLiftScale == scale) then return end
+    plate._bpLift, plate._bpLiftScale = lift, scale
+    if lift > 0 then self.anyLift = true end
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", plate, "TOPLEFT", 0, -lift / scale)
+    frame:SetPoint("BOTTOMRIGHT", plate, "BOTTOMRIGHT", 0, 0)
+end
+
 function NP:SetSize(plate)
     if InCombatLockdown and InCombatLockdown() then
         self.ResizeQueue[plate] = true
@@ -1471,8 +1502,10 @@ function NP:SetSize(plate)
 
     local unitFrame = plate.UnitFrame
     if not unitFrame or not unitFrame.UnitType then return end
+    local lift = 0
 
     if unitFrame._bpFiltered then
+        self:SetPlateLift(plate, lift)
         SetWidthIfChanged(plate, 0.001)
         SetHeightIfChanged(plate, 0.001)
         self.ResizeQueue[plate] = nil
@@ -1486,6 +1519,7 @@ function NP:SetSize(plate)
     -- Totem icon mode replaces the visual plate, but the real Blizzard plate must
     -- remain clickable underneath. If the totem is selected, make the raw plate's
     -- clickable box match the icon. If the totem is known but unchecked, collapse it.
+    if unitFrame.isTotemPlate then self:SetPlateLift(plate, lift) end
     if unitFrame.isTotemPlate and not self:IsTotemAllowed(unitFrame) then
         SetAlphaIfChanged(plate, 1)
         SetWidthIfChanged(plate, 0.001)
@@ -1536,9 +1570,14 @@ function NP:SetSize(plate)
         SetWidthIfChanged(plate, 0.001)
         SetHeightIfChanged(plate, 0.001)
     else
+        if healthDB and self:GetPetIcon(unitFrame) then
+            local above, below, aside = self:GetPetIconRoom(healthDB, width, height, scale)
+            lift, width, height = above, width + 2 * aside, height + above + below
+        end
         SetWidthIfChanged(plate, width)
         SetHeightIfChanged(plate, height)
     end
+    self:SetPlateLift(plate, lift)
 
     self.ResizeQueue[plate] = nil
 end
@@ -1658,7 +1697,7 @@ function NP:OnHide()
     frame._bpPetUnitType = nil
     frame._bpFiltered = nil
     frame.parentAlpha = nil
-    frame._bpNextHeavyUpdate = nil
+    frame._bpNextHeavyUpdate, frame._bpHeavySince = nil, nil
     frame.NeutralNPCLayoutAttackable = nil
     frame._bpNeutralNPCMouseoverProof = nil
     frame.UnitReaction = nil
@@ -1980,13 +2019,15 @@ function NP:UpdateVisiblePlate(frame)
         return
     end
 
-    if heavyUpdatesThisFrame >= HEAVY_UPDATES_PER_FRAME then
+    frame._bpHeavySince = frame._bpHeavySince or now
+    if heavyUpdatesThisFrame >= HEAVY_UPDATES_PER_FRAME and now - frame._bpHeavySince < HEAVY_MAX_WAIT then
         self:BumpPerf("heavyBudgetSkips")
         local defer = frame.plateID and ((frame.plateID % 7) * 0.002) or 0
         frame._bpNextHeavyUpdate = now + 0.01 + defer
         return
     end
 
+    frame._bpHeavySince = nil
     heavyUpdatesThisFrame = heavyUpdatesThisFrame + 1
     self:BumpPerf("heavyVisibleUpdates")
     local stagger = frame.plateID and ((frame.plateID % 17) * 0.003) or 0

@@ -958,12 +958,13 @@ local function ApplyPriorityHighlight(icon, highlight, db, effect)
     if color then BP:SetBorderColor(icon, color[1], color[2], color[3], color[4]) end
 end
 
-local function RenderGroup(auras, parent, records, db, key, icons)
+local function RenderGroup(auras, parent, records, db, key, icons, places)
     local slot=GetPrioritySlotDB(db,key)
     local maxIcons=math.max(1,math.min(10,math.floor(tonumber(slot.maxIcons) or (key=="bottom" and 6 or key=="right" and 2 or 1))))
     local shown=slot.enable~=false and math.min(#records,maxIcons) or 0
-    local size,spacing=tonumber(slot.size) or 20,tonumber(slot.spacing) or 2
-    local x,y=tonumber(slot.xOffset) or 0,tonumber(slot.yOffset) or 0
+    local place=places and places[key] or slot
+    local size,spacing=tonumber(place.size) or 20,tonumber(slot.spacing) or 2
+    local x,y=tonumber(place.xOffset) or 0,tonumber(place.yOffset) or 0
     local growth=slot.growth or (key=="left" and "LEFT" or key=="right" and "RIGHT" or "CENTER")
     local anchor=key=="left" and "RIGHT" or key=="right" and "LEFT" or "CENTER"
     local relative=key=="left" and "LEFT" or key=="right" and "RIGHT" or "TOP"
@@ -1059,11 +1060,13 @@ function NP:Update_Auras_Priority(frame, records, db, unitDB, unit)
     -- Enemy auras use the priority PvP renderer only.
     local center, left, right, other = SelectPriorityAuras(records, auras)
     local parent = frame.Health or frame
+    local isPet = frame.UnitType == "ENEMY_PET" or frame.UnitType == "FRIENDLY_PET" or self:GetMinion(frame)
+    local places = isPet and db.petPlaces or nil
     local shown = 0
-    shown = shown + RenderGroup(auras,parent,center,db,"center",auras.priorityCenterIcons)
-    shown = shown + RenderGroup(auras,parent,left,db,"left",auras.priorityLeftIcons)
-    shown = shown + RenderGroup(auras,parent,right,db,"right",auras.priorityRightIcons)
-    shown = shown + RenderGroup(auras,parent,other,db,"bottom",auras.priorityBottomIcons)
+    shown = shown + RenderGroup(auras,parent,center,db,"center",auras.priorityCenterIcons,places)
+    shown = shown + RenderGroup(auras,parent,left,db,"left",auras.priorityLeftIcons,places)
+    shown = shown + RenderGroup(auras,parent,right,db,"right",auras.priorityRightIcons,places)
+    shown = shown + RenderGroup(auras,parent,other,db,"bottom",auras.priorityBottomIcons,places)
 
     if shown == 0 then
         self:Clear_Auras(frame)

@@ -156,6 +156,8 @@ function NP:ApplyScale(frame)
     if frame._bpScale == scale then return end
     frame._bpScale = scale
     frame:SetScale(scale)
+    local plate = frame:GetParent()
+    if (plate._bpLift or 0) > 0 then self:SetPlateLift(plate, plate._bpLift) end   -- its offset is in the scale of the frame
     if frame.plateID then self:SetSize(frame:GetParent()) end
 end
 

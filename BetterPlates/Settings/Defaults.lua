@@ -19,6 +19,12 @@ BP.Defaults = {
             },
         },
         auras = {
+            petPlaces = {
+                bottom = { xOffset = 0, yOffset = 24, size = 19 },
+                center = { xOffset = 0, yOffset = 55, size = 30 },
+                left = { xOffset = -5, yOffset = 0, size = 20 },
+                right = { xOffset = 4, yOffset = 0, size = 20 },
+            },
             blacklist = {
                 names = { ["blood frenzy"] = true, ["deep wounds"] = true, trauma = true },
                 spells = { [12721] = true, [30070] = true, [46857] = true },

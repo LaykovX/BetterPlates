@@ -24,11 +24,21 @@ local function Bottom(plate)
 end
 
 function NP:ResetStacking(frame)
-    if not frame._bpStack then return end
     local plate = frame:GetParent()
+    if frame._bpStack then frame._bpStack.offset = 0 end
+    if not plate._bpClamped then return end
     plate:SetClampRectInsets(0, 0, 0, 0)
     plate:SetClampedToScreen(false)
-    frame._bpStack.offset, frame._bpStack.clamped = 0, nil
+    plate._bpClamped = nil
+end
+
+-- y: where the client wants the bottom. top: how far the plate may go out of the screen by the top.
+local function Raise(plate, y, offset, top)
+    local half, bottom = plate:GetWidth() / 2, y + offset
+    if plate._bpClamped == bottom and plate._bpClampHalf == half and plate._bpClampTop == top then return end
+    plate:SetClampRectInsets(half, -half, -top, -bottom)
+    plate:SetClampedToScreen(true)   -- the insets alone wait until the plate moves
+    plate._bpClamped, plate._bpClampHalf, plate._bpClampTop = bottom, half, top
 end
 
 -- Room the plate takes on the screen: bar and name, not the click area.
@@ -54,7 +64,7 @@ end
 function NP:UpdateStacking(elapsed)
     local db = self.db
     local active = db.motionType == "RETAIL"
-    if not active and not self.stackingActive then return end
+    if not active and not self.stackingActive and not self.anyLift then return end
     self.stackingActive = active
 
     for i = #list, 1, -1 do list[i] = nil end
@@ -71,7 +81,16 @@ function NP:UpdateStacking(elapsed)
             s.width, s.height = PlateRoom(frame)
             list[#list + 1] = s
         else
-            self:ResetStacking(frame)
+            -- Not stacked, but raised to cover the icon of the pet; its bar may leave the screen like any other.
+            local plate = frame:GetParent()
+            local lift = plate._bpLift or 0
+            if lift > 0 then x, y = Bottom(plate) end
+            if y then
+                if frame._bpStack then frame._bpStack.offset = 0 end
+                Raise(plate, y, lift, lift + plate:GetHeight())
+            else
+                self:ResetStacking(frame)
+            end
         end
     end
     table.sort(list, ByHeight)
@@ -95,12 +114,8 @@ function NP:UpdateStacking(elapsed)
         local plate = s.frame:GetParent()
         local goal = math.max(0, math.min(y, top) - s.top)
         s.offset = s.offset + (goal - s.offset) * ease
-        if goal == 0 and s.offset < 0.5 then
-            if s.clamped then self:ResetStacking(s.frame) else s.offset = 0 end
-        elseif s.offset > 0 then
-            local half = plate:GetWidth() / 2
-            plate:SetClampRectInsets(half, -half, 0, -(s.y + s.offset))
-            if not s.clamped then plate:SetClampedToScreen(true); s.clamped = true end
-        end
+        local lift = plate._bpLift or 0
+        if goal == 0 and s.offset < 0.5 then s.offset = 0 end
+        if s.offset + lift > 0 then Raise(plate, s.y, s.offset + lift, lift) else self:ResetStacking(s.frame) end
     end
 end

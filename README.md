@@ -5,7 +5,7 @@ Retail style nameplates for World of Warcraft 3.3.5a (Wrath of the Lich King). O
 ## Features
 
 - Enemy, friendly, NPC, pet and totem plates, each with its own size and look.
-- Pets and summons (gargoyle, mirror images, spirit wolves...) with an icon, a size and a switch of their own.
+- Pets and summons (gargoyle, mirror images, spirit wolves...) with a clickable icon, a size and a switch of their own.
 - Enemy and friendly totems shown separately.
 - Crowd control, interrupts, defensives and your own debuffs around the plate, on enemies (targeted or not) and on friendly pets.
 - Cast bars, including those of pets you have not targeted.

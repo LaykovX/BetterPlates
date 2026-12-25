@@ -224,10 +224,19 @@ Config:AddPage("auras", "Buffs and debuffs", function(p)
     p:Button("Row: your debuffs", Edit("bottom"))
     p:Button("Blacklist", Edit("blacklist"))
     p:Columns(2)
-    for _, group in ipairs({{"center", "Crowd control"}, {"left", "Interrupts"}, {"right", "Defensives"}, {"bottom", "Your debuffs"}}) do
-        p:Slider(group[2] .. ": X", "auras.priority." .. group[1] .. ".xOffset", -200, 200, 1)
-        p:Slider(group[2] .. ": Y", "auras.priority." .. group[1] .. ".yOffset", -150, 200, 1)
+    local function Places(path)
+        for _, group in ipairs({{"center", "Crowd control"}, {"left", "Interrupts"}, {"right", "Defensives"}, {"bottom", "Your debuffs"}}) do
+            p:Slider(group[2] .. ": X", path .. group[1] .. ".xOffset", -200, 200, 1)
+            p:Slider(group[2] .. ": Y", path .. group[1] .. ".yOffset", -150, 200, 1)
+            p:Slider(group[2] .. ": size", path .. group[1] .. ".size", 8, 80, 1)
+        end
     end
+    p:Columns(3)
+    Places("auras.priority.")
+    p:Header("Position and size on pets", "Pets and summons of both sides. The spells are those of the enemies.")
+    p:Columns(3)
+    Places("auras.petPlaces.")
+    p:Columns(2)
     p:Header("Allies")
     p:Check("Show on allies", "friendlyAuras.enable")
     p:Check("On friendly pets and summons", "friendlyAuras.units.friendlyPet.enable", "Crowd control, interrupts, defensives and your own, as on the enemies.")

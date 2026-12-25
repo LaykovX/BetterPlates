@@ -11,8 +11,22 @@ end
 
 function BP:InitializeDatabase()
     if type(BetterPlatesDB) ~= "table" then BetterPlatesDB = {} end
+    local saved = BetterPlatesDB.profile
+    saved = type(saved) == "table" and type(saved.nameplates) == "table" and saved.nameplates.auras
+    -- The pets used the places and sizes of the enemies: what they have not got of their own starts from there.
+    local shared = {}
+    if type(saved) == "table" then
+        for key, place in pairs(self.Defaults.nameplates.auras.petPlaces) do
+            local own = type(saved.petPlaces) == "table" and saved.petPlaces[key]
+            for field in pairs(place) do
+                if type(own) ~= "table" or own[field] == nil then shared[#shared + 1] = {key, field} end
+            end
+        end
+    end
     BetterPlatesDB.profile = self:MergeDefaults(self.Defaults, BetterPlatesDB.profile)
     self.db = BetterPlatesDB.profile
+    local auras = self.db.nameplates.auras
+    for _, at in ipairs(shared) do auras.petPlaces[at[1]][at[2]] = auras.priority[at[1]][at[2]] end
     self:UpgradeProfile(self.db.nameplates)
     if self.CompileAuraRules then self:CompileAuraRules() end
     self.debug = self.db.debug and true or false
