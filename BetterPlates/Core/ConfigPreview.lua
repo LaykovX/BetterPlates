@@ -8,6 +8,7 @@ local live = BP:GetModule("NamePlates")
 local renderer = setmetatable({
     TotemSwipeActive = false,
     AbsorptionActive = false,
+    inDungeon = false,   -- the samples stay in sight there
     BumpPerf = function() end,
     UnitLevel = function() return 80, 1, 1, 0 end,
     UpdateArenaCastbarUnit = function() end,

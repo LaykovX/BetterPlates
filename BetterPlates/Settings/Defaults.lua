@@ -272,6 +272,7 @@ BP.Defaults = {
             MIRROR_IMAGE = 0.5, GARGOYLE = 0.8, SPIRIT_WOLF = 0.6, ARMY = 0.5, BLOODWORM = 0.5, RUNE_WEAPON = 0.6,
             TREANT = 0.5, SHADOWFIEND = 0.6, WATER_ELEMENTAL = 0.7, SNAKES = 0.4, INFERNAL = 0.7, ELEMENTALS = 0.7,
         },
+        petHideInstances = false,
         petShown = {
             HUNTER_PET = true, FELHUNTER = true, SUCCUBUS = true, FELGUARD = true, IMP = true, VOIDWALKER = true, GHOUL = true,
             MIRROR_IMAGE = true, GARGOYLE = true, SPIRIT_WOLF = true, ARMY = true, BLOODWORM = true, RUNE_WEAPON = true,

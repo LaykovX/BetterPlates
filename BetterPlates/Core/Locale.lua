@@ -108,6 +108,8 @@ if locale == "esES" or locale == "esMX" then
         ["Friendly pets"] = "Mascotas aliadas",
         ["Enemy summons"] = "Invocaciones enemigas",
         ["Friendly summons"] = "Invocaciones aliadas",
+        ["Hide in raids and dungeons"] = "Ocultar en bandas y mazmorras",
+        ["Pets and summons of both sides. Arenas and battlegrounds do not count."] = "Mascotas e invocaciones de los dos bandos. Las arenas y los campos de batalla no cuentan.",
         ["Gargoyle, mirror images, spirit wolves..."] = "Gárgola, reflejos exactos, lobos espirituales...",
         ["Icon"] = "Icono",
         ["Show pet icon"] = "Mostrar icono de mascota",

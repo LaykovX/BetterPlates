@@ -146,7 +146,7 @@ function GetSpellTexture() return "tex" end
 function UnitClass() return "Mage", "MAGE" end
 function UnitLevel() return 80 end
 function UnitGUID(u) return "0x1" .. tostring(u) end
-function IsInInstance() return next(arena) and 1, next(arena) and "arena" or "none" end
+function IsInInstance() if instance then return 1, instance end return next(arena) and 1, next(arena) and "arena" or "none" end
 function GetRealZoneText() return "x" end
 function IsResting() return nil end
 -- target: {name, player, reaction}. The files keep these functions in locals: they must be complete from the start.
@@ -461,6 +461,12 @@ Config:Set("petShown.GARGOYLE", false)
 assert(not gargoyle.UnitFrame:IsShown() and gargoyle.w < 1 and boar.UnitFrame:IsShown(), "hidden at once, clicks included")
 frames(); assert(not gargoyle.UnitFrame:IsShown() and gargoyle.w < 1)
 Config:Set("petShown.GARGOYLE", true); frames(); assert(gargoyle.UnitFrame:IsShown() and gargoyle.w > 10)
+local function enter(kind) instance = kind; NP:PLAYER_ENTERING_WORLD(); frames() end
+enter("raid"); assert(gargoyle.UnitFrame:IsShown(), "off by default")
+Config:Set("petHideInstances", true); frames(); assert(not gargoyle.UnitFrame:IsShown() and gargoyle.w < 1 and boar.UnitFrame:IsShown(), "raid")
+enter("party"); assert(not gargoyle.UnitFrame:IsShown(), "dungeon")
+enter("pvp"); assert(gargoyle.UnitFrame:IsShown() and gargoyle.w > 10, "battleground")
+enter("raid"); enter(nil); assert(gargoyle.UnitFrame:IsShown(), "outside"); Config:Set("petHideInstances", false)
 local rex, zhar = stock("Rex", 1, 0, 0, 200, 9000), stock("Zhar", 1, 0, 0, 400, 9000)
 Config:Set("petShown.HUNTER_PET", false); Config:Set("petShown.FELHUNTER", false); frames()
 assert(rex.UnitFrame:IsShown() and zhar.UnitFrame:IsShown(), "kind not known yet")

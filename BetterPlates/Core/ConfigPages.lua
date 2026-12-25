@@ -139,6 +139,7 @@ Config:AddPage("pets", "Pets", function(p)
     p:Check("Friendly pets", "cvar:nameplateShowFriendlyPets")
     p:Check("Enemy summons", "cvar:nameplateShowEnemyGuardians", "Gargoyle, mirror images, spirit wolves...")
     p:Check("Friendly summons", "cvar:nameplateShowFriendlyGuardians", "Gargoyle, mirror images, spirit wolves...")
+    p:Check("Hide in raids and dungeons", "petHideInstances", "Pets and summons of both sides. Arenas and battlegrounds do not count.")
 
     p:Header("Pets and summons to show", "An unchecked one has no plate, on either side. The kind of a pet is known once you target it, mouse over it or it uses one of its abilities; until then it is shown.")
     local function SetAll(value)

@@ -60,7 +60,9 @@ function NP:GetPetKind(frame) return kindByName[frame.UnitName] end
 -- A pet of unknown kind is shown.
 function NP:IsPetShown(frame)
     local isPet = frame.UnitType == "ENEMY_PET" or frame.UnitType == "FRIENDLY_PET"
-    local key = self:GetMinion(frame) or isPet and kindByName[frame.UnitName]
+    local minion = self:GetMinion(frame)
+    if self.inDungeon and self.db.petHideInstances and (isPet or minion) then return false end
+    local key = minion or isPet and kindByName[frame.UnitName]
     return not key or self.db.petShown[key] ~= false
 end
 

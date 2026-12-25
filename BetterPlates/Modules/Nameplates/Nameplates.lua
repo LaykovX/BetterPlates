@@ -2426,6 +2426,7 @@ end
 function NP:CacheArenaUnits()
     local inside, kind = IsInInstance()
     self.inArena = inside and kind == "arena"
+    self.inDungeon = inside and (kind == "party" or kind == "raid")
     ClearTable(self.ENEMY_PLAYER)
     ClearTable(self.ENEMY_NPC)
     ClearTable(self.ENEMY_PET)
