@@ -10,6 +10,7 @@ local UnitExists = UnitExists
 local UnitGUID = UnitGUID
 local UnitName = UnitName
 local UnitIsUnit = UnitIsUnit
+local UnitIsPlayer = UnitIsPlayer
 
 local swipePath = [[Interface\AddOns\BetterPlates\Media\Auras\swipe]]
 
@@ -170,19 +171,194 @@ local function AcquireAuraRecord(records, pool)
     return record
 end
 
-local function AddAuraRecord(records, pool, frame, unit, db, auraType, index)
-    local name, rank, icon, count, debuffType, duration, expiration, caster, isStealable, shouldConsolidate, spellID
-    if auraType == "HARMFUL" then
-        name, rank, icon, count, debuffType, duration, expiration, caster, isStealable, shouldConsolidate, spellID = UnitDebuff(unit, index)
-    else
-        name, rank, icon, count, debuffType, duration, expiration, caster, isStealable, shouldConsolidate, spellID = UnitBuff(unit, index)
+-- Auras of units without a token (not targeted, not in the group, not an arena opponent), from the combat log.
+-- The log tells the start and the end of an aura, not how long it lasts: that is learned from every unit that can
+-- be asked, and these are the ones known beforehand, on players.
+-- shortcut: diminishing returns are not counted, so a second crowd control may show too much time until the log
+-- ends it, and a mob takes the auras of another of its name while only one of them is in sight; needs a client
+-- that names the unit of a plate.
+local PLAYER_DURATIONS = {}
+for seconds, ids in pairs({
+    [3] = {30283, 30413, 30414, 47846, 47847, 6789, 17925, 17926, 27223, 47859, 47860, 1330, 47481, 24394, 34490, 64044, 853},
+    [4] = {1776, 1833, 19503, 46968, 5588, 55021, 8983},
+    [5] = {5589, 44572, 31661, 33041, 33042, 33043, 42949, 42950, 12809, 47476, 15487, 48707, 31224, 19263},
+    [6] = {33786, 8643, 10308, 5484, 46924},
+    [8] = {8122, 8124, 10888, 10890, 122, 865, 6131, 10230, 27088, 42917, 5246, 17928, 33206},
+    [10] = {118, 12824, 12825, 12826, 28271, 28272, 61305, 61721, 61780, 5782, 6213, 6215, 2094, 51514, 6770, 2070, 11297, 51724,
+        3355, 14308, 14309, 60210, 6358, 339, 1062, 5195, 5196, 9852, 9853, 26989, 53308, 676, 51722, 64058, 45524, 1715, 45438, 10278},
+    [12] = {642, 48792, 22812, 871},
+    [15] = {26669},
+    [20] = {31884, 12472},
+}) do
+    for _, id in ipairs(ids) do PLAYER_DURATIONS[id] = seconds end
+end
+
+local UNKNOWN_TIME = 60   -- an aura of unknown length goes by then, if the log did not say it ended
+local IS_PLAYER = 0x400
+local logged, loggedByName, nextLogPrune = {}, {}, 0
+
+local function LearnedDurations(isPlayer)
+    BetterPlatesDB.durations = BetterPlatesDB.durations or {player = {}, other = {}}
+    return BetterPlatesDB.durations[isPlayer and "player" or "other"]
+end
+
+local function LearnDuration(unit, spellID, duration)
+    duration = tonumber(duration)
+    if not spellID or not duration then return end
+    local known = LearnedDurations(UnitIsPlayer(unit))
+    if duration > (known[spellID] or -1) then known[spellID] = duration end
+end
+
+local function DurationOf(spellID, isPlayer)
+    local known, given = LearnedDurations(isPlayer)[spellID], isPlayer and PLAYER_DURATIONS[spellID] or nil
+    if known and given then return math.max(known, given) end
+    return known or given
+end
+
+function NP:ResetLoggedAuras()
+    ClearTable(logged)
+    ClearTable(loggedByName)
+end
+
+local function ForgetLogged(guid)
+    local entry = logged[guid]
+    if not entry then return end
+    logged[guid] = nil
+    loggedByName[entry.name][guid] = nil
+    if not next(loggedByName[entry.name]) then loggedByName[entry.name] = nil end
+end
+
+local function PruneLogged(guid, now)
+    local entry, changed = logged[guid], false
+    for i = #entry.list, 1, -1 do
+        if entry.list[i].stop <= now then table.remove(entry.list, i); changed = true end
     end
+    if #entry.list == 0 then ForgetLogged(guid) end
+    return changed
+end
+
+function NP:RefreshLoggedPlates(name)
+    for frame in pairs(self.VisiblePlates) do
+        if frame.UnitName == name and not self:GetAuraUnit(frame) then self:Update_Auras(frame, "log") end
+    end
+end
+
+function NP:LogAura(eventType, sourceGUID, destGUID, destName, destFlags, spellID, auraType, amount)
+    if self.db.auras.fromLog == false or not destGUID then return end
+    local now = GetTime()
+    if now >= nextLogPrune then
+        nextLogPrune = now + 10
+        for guid, entry in pairs(logged) do
+            if PruneLogged(guid, now) then self:RefreshLoggedPlates(entry.name) end
+        end
+    end
+
+    local entry = logged[destGUID]
+    if eventType == "UNIT_DIED" or eventType == "UNIT_DESTROYED" then
+        if entry then ForgetLogged(destGUID); self:RefreshLoggedPlates(entry.name) end
+        return
+    end
+    local lockout = eventType == "SPELL_INTERRUPT" and INTERRUPT_LOCKOUT_DURATIONS[spellID] or nil
+    local removed = eventType == "SPELL_AURA_REMOVED"
+    local fewer = eventType == "SPELL_AURA_REMOVED_DOSE"
+    if not removed and not fewer and not lockout and eventType ~= "SPELL_AURA_APPLIED"
+        and eventType ~= "SPELL_AURA_REFRESH" and eventType ~= "SPELL_AURA_APPLIED_DOSE" then return end
+    if (removed or fewer) and not entry then return end
+
+    local at
+    for i, aura in ipairs(entry and entry.list or {}) do
+        if aura.spellID == spellID and aura.source == sourceGUID then at = i; break end
+    end
+    if removed then
+        if not at then return end
+        table.remove(entry.list, at)
+        if #entry.list == 0 then ForgetLogged(destGUID) end
+        self:RefreshLoggedPlates(entry.name)
+        return
+    end
+    if fewer and not at then return end
+
+    local isPlayer = bit.band(destFlags or 0, IS_PLAYER) ~= 0
+    local aura = at and entry.list[at]
+    if not aura then
+        local name, _, icon = GetSpellInfo(spellID)
+        local mine = sourceGUID == UnitGUID("player")
+        if not name or not destName then return end
+        if not mine and not BP.AuraRules[spellID] and not IsFriendlyAuraWhitelisted(self.db.friendlyAuras, name, spellID) then return end
+        local duration = lockout or DurationOf(spellID, isPlayer)
+        -- The log is full of buffs that never end; one of unknown length is most likely one of them.
+        if auraType == "BUFF" and not duration then return end
+        if not entry then
+            entry = {name = string.match(destName, "^[^-]+"), isPlayer = isPlayer, list = {}}
+            logged[destGUID] = entry
+            loggedByName[entry.name] = loggedByName[entry.name] or {}
+            loggedByName[entry.name][destGUID] = entry
+        end
+        aura = {spellID = spellID, source = sourceGUID, name = name, icon = icon, type = auraType == "BUFF" and "HELPFUL" or "HARMFUL",
+            mine = mine, duration = duration or false}
+        entry.list[#entry.list + 1] = aura
+    end
+    aura.count = tonumber(amount) or aura.count or 0
+    if not fewer then
+        if not lockout then aura.duration = DurationOf(spellID, isPlayer) or false end
+        local seconds = aura.duration
+        aura.stop = now + (not seconds and UNKNOWN_TIME or seconds == 0 and 3600 or seconds)
+        aura.expiration = seconds and seconds > 0 and aura.stop or 0
+    end
+    self:RefreshLoggedPlates(entry.name)
+end
+
+-- What the log knows of the unit of a plate, when its name leaves no doubt.
+function NP:GetLoggedAuras(frame)
+    local byGUID = self.db.auras.fromLog ~= false and loggedByName[frame.UnitName or ""]
+    if not byGUID then return nil end
+    local function IsPlayer(plate)
+        return (plate.UnitType == "ENEMY_PLAYER" or plate.UnitType == "FRIENDLY_PLAYER") and not self:IsMirrorImage(plate)
+    end
+    local isPlayer = IsPlayer(frame)
+    for other in pairs(self.VisiblePlates) do
+        if other ~= frame and other.UnitName == frame.UnitName and IsPlayer(other) == isPlayer then return nil end
+    end
+    local found, foundGUID
+    for guid, entry in pairs(byGUID) do
+        if entry.isPlayer == isPlayer then
+            if found then return nil end
+            found, foundGUID = entry, guid
+        end
+    end
+    if not found then return nil end
+    PruneLogged(foundGUID, GetTime())
+    return #found.list > 0 and found or nil
+end
+
+-- Same answers as UnitDebuff and UnitBuff; the duration is false when nobody knows it.
+local function LoggedAura(entry, auraType, index)
+    for _, aura in ipairs(entry.list) do
+        if aura.type == auraType then
+            index = index - 1
+            if index == 0 then
+                return aura.name, "", aura.icon, aura.count, nil, aura.duration, aura.expiration, aura.mine and "player" or nil, nil, nil, aura.spellID
+            end
+        end
+    end
+end
+
+-- unit: a token, or what the log knows.
+local function ReadAura(unit, auraType, index)
+    if type(unit) == "table" then return LoggedAura(unit, auraType, index) end
+    return (auraType == "HARMFUL" and UnitDebuff or UnitBuff)(unit, index)
+end
+
+local function AddAuraRecord(records, pool, frame, unit, db, auraType, index)
+    local name, _, icon, count, debuffType, duration, expiration, caster, _, _, spellID = ReadAura(unit, auraType, index)
     if not name then return false end
+    if type(unit) == "string" then LearnDuration(unit, spellID, duration) end
+    local unknown = duration == false
 
     if BP:IsEnemyAuraBlacklisted(db, spellID, name) then return true end
     duration = tonumber(duration) or 0
     expiration = tonumber(expiration) or 0
-    if db.hidePermanent ~= false and duration == 0 then return true end
+    if db.hidePermanent ~= false and duration == 0 and not unknown then return true end
 
     local mine = caster == "player"
     local priorityEntry = BP.AuraRules[spellID]
@@ -227,19 +403,16 @@ local function ScanAuras(frame, unit, db, records, pool)
 end
 
 local function AddFriendlyAuraRecord(records, pool, frame, unit, db, auraType, index)
-    local name, rank, icon, count, debuffType, duration, expiration, caster, isStealable, shouldConsolidate, spellID
-    if auraType == "HARMFUL" then
-        name, rank, icon, count, debuffType, duration, expiration, caster, isStealable, shouldConsolidate, spellID = UnitDebuff(unit, index)
-    else
-        name, rank, icon, count, debuffType, duration, expiration, caster, isStealable, shouldConsolidate, spellID = UnitBuff(unit, index)
-    end
+    local name, _, icon, count, debuffType, duration, expiration, caster, _, _, spellID = ReadAura(unit, auraType, index)
     if not name then return false end
+    if type(unit) == "string" then LearnDuration(unit, spellID, duration) end
+    local unknown = duration == false
 
     if BP:IsFriendlyAuraBlacklisted(db, spellID, name) then return true end
     if not IsFriendlyAuraWhitelisted(db, name, spellID) then return true end
     duration = tonumber(duration) or 0
     expiration = tonumber(expiration) or 0
-    if db.hidePermanent ~= false and duration == 0 then return true end
+    if db.hidePermanent ~= false and duration == 0 and not unknown then return true end
 
     local record = AcquireAuraRecord(records, pool)
     record.name = name
@@ -927,18 +1100,26 @@ function NP:Update_Auras(frame, reason, eventUnit)
     end
 
     local unit = self:GetAuraUnit(frame)
-    local allowed = isFriendlyAuraPlate and FriendlyAuraAllowed(frame, unit, unitDB, db) or AuraAllowed(frame, unit, unitDB, db)
-    if not unit or not allowed then
+    -- A mob is only asked as the target; under the mouse it keeps what the log knows.
+    if unit ~= "target" and IsNPCUnitType(frame.UnitType) then unit = nil end
+    local source = unit or self:GetLoggedAuras(frame)
+    local allowed
+    if unit then
+        allowed = isFriendlyAuraPlate and FriendlyAuraAllowed(frame, unit, unitDB, db) or AuraAllowed(frame, unit, unitDB, db)
+    else
+        allowed = source and (isFriendlyAuraPlate or not db.showOnlyInCombat or UnitAffectingCombat("player"))
+    end
+    if not allowed then
         self:Clear_Auras(frame)
         return
     end
 
-    if eventUnit and UnitExists(eventUnit) and not UnitIsUnit(unit, eventUnit) then
+    if unit and eventUnit and UnitExists(eventUnit) and not UnitIsUnit(unit, eventUnit) then
         return
     end
 
     local auras = frame.Auras
-    if auras._bpAuraUnit and not UnitIsUnit(auras._bpAuraUnit, unit) then
+    if auras._bpAuraUnit and not (unit and UnitIsUnit(auras._bpAuraUnit, unit)) then
         self:Clear_Auras(frame)
     end
     if auras._bpAuraUnitType and auras._bpAuraUnitType ~= frame.UnitType then
@@ -947,7 +1128,7 @@ function NP:Update_Auras(frame, reason, eventUnit)
 
     self:Configure_Auras(frame)
     if isFriendlyAuraPlate then
-        ScanFriendlyAuras(frame, unit, db, auras.records, auras.recordPool)
+        ScanFriendlyAuras(frame, source, db, auras.records, auras.recordPool)
         local lockout = self:GetActiveInterruptLockout(unit)
         if lockout then
             local name = GetSpellInfo(lockout.spellID) or lockout.spellName
@@ -968,7 +1149,7 @@ function NP:Update_Auras(frame, reason, eventUnit)
             end
         end
     else
-        ScanAuras(frame, unit, db, auras.records, auras.recordPool)
+        ScanAuras(frame, source, db, auras.records, auras.recordPool)
         AddLockoutRecord(auras.records, auras.recordPool, self:GetActiveInterruptLockout(unit))
     end
 

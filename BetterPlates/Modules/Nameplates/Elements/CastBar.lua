@@ -394,6 +394,7 @@ function NP:COMBAT_LOG_EVENT_UNFILTERED(event, ...)
 
     self:LearnFromLog(eventType, sourceName, sourceFlags, destName, spellName, destFlags)
     self:LogPetCast(eventType, sourceGUID, sourceName, sourceFlags, destGUID, spellID)
+    self:LogAura(eventType, sourceGUID, destGUID, destName, destFlags, spellID, extraSpellID, eventType ~= "SPELL_INTERRUPT" and extraSpellName or nil)
     if eventType ~= "SPELL_INTERRUPT" then return end
 
     -- All interrupts matter for castbar state color. Do not filter to mine.

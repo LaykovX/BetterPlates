@@ -26,6 +26,7 @@ BP.Defaults = {
             colorTransition = true,
             durationSize = 10,
             enable = true,
+            fromLog = true,
             hidePermanent = true,
             manager = {
                 overrides = {},
@@ -278,7 +279,7 @@ BP.Defaults = {
             MIRROR_IMAGE = false, GARGOYLE = true, SPIRIT_WOLF = true, ARMY = false, BLOODWORM = false, RUNE_WEAPON = false,
             TREANT = false, SHADOWFIEND = true, WATER_ELEMENTAL = false, SNAKES = false, INFERNAL = false, ELEMENTALS = false,
         },
-        nameOnly = { hostileNPC = true, neutralNPC = true, friendlyNPC = true, enable = true, where = "RAID", autoShow = true, shade = true },
+        nameOnly = { hostileNPC = true, neutralNPC = true, friendlyNPC = true, enable = true, places = { raid = true, party = true, pvp = false, arena = false, world = false }, autoShow = true, shade = true },
         petCastBars = { enable = true, importantOnly = true },
         plateColors = {
             enemyNPC = { b = 0.25, g = 0.25, r = 0.78 },

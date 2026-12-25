@@ -2425,6 +2425,7 @@ end
 
 function NP:CacheArenaUnits()
     local inside, kind = IsInInstance()
+    self.instanceKind = inside and kind ~= "none" and kind or nil
     self.inArena = inside and kind == "arena"
     self.inDungeon = inside and (kind == "party" or kind == "raid")
     ClearTable(self.ENEMY_PLAYER)
@@ -2487,6 +2488,7 @@ function NP:PLAYER_ENTERING_WORLD()
     ClearTable(self.PetNameToType)
     ClearTable(self.PetGUIDToType)
     ClearTable(self.PlayerNames)
+    self:ResetLoggedAuras()
     self.CastInterrupts, self.CastInterruptsByName = nil, nil
     self.AuraLockouts, self.AuraLockoutsByName = nil, nil
     self.nextInterruptPrune = nil

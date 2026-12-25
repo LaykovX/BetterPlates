@@ -1,9 +1,19 @@
 local BP = _G.BetterPlates
 
+-- "where" was the only choice before each place had its own switch.
+function BP:UpgradeProfile(nameplates)
+    local db = nameplates.nameOnly
+    if db.where == "ALWAYS" then
+        for place in pairs(db.places) do db.places[place] = true end
+    end
+    db.where = nil
+end
+
 function BP:InitializeDatabase()
     if type(BetterPlatesDB) ~= "table" then BetterPlatesDB = {} end
     BetterPlatesDB.profile = self:MergeDefaults(self.Defaults, BetterPlatesDB.profile)
     self.db = BetterPlatesDB.profile
+    self:UpgradeProfile(self.db.nameplates)
     if self.CompileAuraRules then self:CompileAuraRules() end
     self.debug = self.db.debug and true or false
 end
@@ -167,6 +177,7 @@ function BP:ReadProfile(text)
         DropWrongTypes(data, self.Defaults.nameplates)
         if prefix == FIRST_PREFIX then data = self:MergeDefaults(self.FirstDefaults, data) end
         data = self:MergeDefaults(self.Defaults.nameplates, data)
+        self:UpgradeProfile(data)
         DropBadRules(data.auras.manager.overrides)
         DropBadRules(data.friendlyAuras.rules)
         return data
