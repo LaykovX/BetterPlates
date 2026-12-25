@@ -22,9 +22,9 @@ end
 function NP:UpdateNameOnly()
     local db = self.db.nameOnly
     local active = self.db.enable ~= false and db.enable == true
-        and (db.where == "ALWAYS" or GetNumRaidMembers() > 0 and not self.inArena)   -- an arena team is a raid group too
+        and (db.where == "ALWAYS" or self.inDungeon or GetNumRaidMembers() > 0 and not self.inArena)   -- an arena team is a raid group too
     self.nameOnlyActive = active
-    -- Friendly plates are switched on for the raid and go back to how they were afterwards.
+    -- Friendly plates are switched on for the raid or dungeon and go back to how they were afterwards.
     if active and db.autoShow then
         if db.previous == nil then
             db.previous = GetCVar("nameplateShowFriends") or "0"

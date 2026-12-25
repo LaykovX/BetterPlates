@@ -106,12 +106,12 @@ Config:AddPage("raid", "Raid", function(p)
     p:Check("Friendly plates as names", "nameOnly.enable")
     p:Break()
     p:Choice("When", "nameOnly.where", {
-        {label = "In a raid group", value = "RAID"},
+        {label = "In raids and dungeons", value = "RAID"},
         {label = "Always", value = "ALWAYS"},
     }, nil, "nameOnly.enable")
     p:Slider("Name size", "units.NAME_ONLY.name.fontSize", 6, 20, 1, nil, "The same setting as on the NPCs page.")
     p:Check("Show friendly plates automatically", "nameOnly.autoShow",
-        "Turns the friendly nameplates on in the raid and back to how you had them when you leave.", "nameOnly.enable")
+        "Turns the friendly nameplates on in raids and dungeons and back to how you had them when you leave.", "nameOnly.enable")
     p:Check("Gray out the missing health", "nameOnly.shade", "The name loses its color from the right as the unit loses health.")
 end)
 

@@ -35,7 +35,8 @@ local floor = math.floor
 
 -- A profile as text: what differs from the defaults, in the format of LaykovUI/Serialize.lua.
 -- The text comes from other people: it is parsed, never run.
-local PREFIX = "BPP1:"
+-- A change of the defaults needs a new prefix, and the old values for the texts already out there.
+local PREFIX, FIRST_PREFIX = "BPP2:", "BPP1:"
 
 local function Write(v, out)
     local kind = type(v)
@@ -157,12 +158,14 @@ end
 -- The whole new profile, or nil when the text is not one.
 function BP:ReadProfile(text)
     text = string.gsub(text or "", "%s", "")
-    if text:sub(1, #PREFIX) ~= PREFIX then return nil end
+    local prefix = text:sub(1, #PREFIX)
+    if prefix ~= PREFIX and prefix ~= FIRST_PREFIX then return nil end
     local ok, profile = pcall(function()
         local raw = Decode(text:sub(#PREFIX + 1))
         local data, stop = Read(raw, 1, 0)
         if type(data) ~= "table" or stop ~= #raw + 1 then error("profile") end
         DropWrongTypes(data, self.Defaults.nameplates)
+        if prefix == FIRST_PREFIX then data = self:MergeDefaults(self.FirstDefaults, data) end
         data = self:MergeDefaults(self.Defaults.nameplates, data)
         DropBadRules(data.auras.manager.overrides)
         DropBadRules(data.friendlyAuras.rules)
