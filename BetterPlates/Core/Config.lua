@@ -227,8 +227,17 @@ function Page:Slider(label, paths, low, high, step, percent, tip, needs, icon)
     end
     local text = Text(cell, L[label])
     text:SetPoint("TOPLEFT", left, -1)
-    local value = Text(cell, "", 11, unpack(ACCENT))
-    value:SetPoint("TOPRIGHT", 0, -1)
+    local value = CreateFrame("EditBox", nil, cell)
+    value:SetWidth(46)
+    value:SetHeight(17)
+    value:SetPoint("TOPRIGHT", 0, 1)
+    Skin(value, 0.06, 0.07, 0.09)
+    value:SetFont((text:GetFont()), 11)
+    value:SetTextColor(unpack(ACCENT))
+    value:SetTextInsets(4, 4, 0, 0)
+    value:SetJustifyH("RIGHT")
+    value:SetAutoFocus(false)
+    value:EnableMouse(true)
 
     local slider = CreateFrame("Slider", nil, cell)
     slider:SetOrientation("HORIZONTAL")
@@ -260,6 +269,19 @@ function Page:Slider(label, paths, low, high, step, percent, tip, needs, icon)
         Show(v)
         Config:Set(paths, v)
     end)
+    -- A typed number counts on Enter or on leaving the box; Escape or anything else gives the old one back.
+    value:SetScript("OnEditFocusGained", function(self) self.before = self:GetText(); self:HighlightText() end)
+    value:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    value:SetScript("OnEscapePressed", function(self) self:SetText(self.before or ""); self:ClearFocus() end)
+    value:SetScript("OnEditFocusLost", function(self)
+        self:HighlightText(0, 0)
+        local text = self:GetText()
+        if text == self.before then return end
+        local digits = string.match(text, "^%s*([+-]?%d*[.,]?%d*)%s*%%?%s*$")
+        local v = digits and tonumber((string.gsub(string.gsub(digits, ",", "."), "^%+", "")))
+        if v then Config:Set(paths, Round(percent and v / 100 or v)) end
+        cell:Refresh()
+    end)
     Tooltip(cell, L[label], tip and L[tip])
     function cell:Refresh()
         local v = Config:Get(first) or low
@@ -268,7 +290,7 @@ function Page:Slider(label, paths, low, high, step, percent, tip, needs, icon)
         slider.syncing = nil
         Show(v)
     end
-    cell.slider = slider
+    cell.slider, cell.number = slider, value
     return cell
 end
 
@@ -362,6 +384,7 @@ function Page:Refresh()
             widget:SetAlpha(on and 1 or 0.35)
             local target = widget.slider or widget.button or widget
             target:EnableMouse(on)
+            if widget.number then widget.number:EnableMouse(on) end
         end
     end
 end

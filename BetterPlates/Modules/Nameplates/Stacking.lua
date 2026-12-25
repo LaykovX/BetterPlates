@@ -46,7 +46,8 @@ end
 
 local function Stacks(frame)
     if frame._bpFiltered then return false end
-    if not frame.UnitType or not frame.UnitReaction or frame.UnitReaction > 4 then return false end
+    if not frame.UnitType or not frame.UnitReaction then return false end
+    if frame.UnitReaction > 4 and NP:IsNameOnly(frame) then return false end   -- a name alone stays over its unit
     return not frame.isTotemPlate or frame.showTotemIcon or frame.showTotemNameplate
 end
 
@@ -64,7 +65,9 @@ function NP:UpdateStacking(elapsed)
         if y then
             local s = frame._bpStack
             if not s then s = {offset = 0, plateID = frame.plateID, frame = frame}; frame._bpStack = s end
-            s.x, s.y, s.key = x, y, y + (s.offset > 1 and STICKY or 0)
+            -- The bar hangs from the top of the plate, and plates have different heights.
+            s.x, s.y, s.top = x, y, y + frame:GetParent():GetHeight()
+            s.key = s.top + (s.offset > 1 and STICKY or 0)
             s.width, s.height = PlateRoom(frame)
             list[#list + 1] = s
         else
@@ -77,7 +80,7 @@ function NP:UpdateStacking(elapsed)
     local ease = math.min(1, (elapsed or 0) * SPEED)
     for i, s in ipairs(list) do
         -- placed is sorted from low to high, so one pass finds the first free place above.
-        local y, at = s.y, #placed + 1
+        local y, at = s.top, #placed + 1
         for j, other in ipairs(placed) do
             local near = math.abs(s.x - other.x) < (s.width + other.width) / 2 * db.stackH
             local gap = (s.height + other.height) / 2 * db.stackV
@@ -90,7 +93,7 @@ function NP:UpdateStacking(elapsed)
         table.insert(placed, at, s)
 
         local plate = s.frame:GetParent()
-        local goal = math.max(0, math.min(y - s.y, top - s.y - plate:GetHeight()))
+        local goal = math.max(0, math.min(y, top) - s.top)
         s.offset = s.offset + (goal - s.offset) * ease
         if goal == 0 and s.offset < 0.5 then
             if s.clamped then self:ResetStacking(s.frame) else s.offset = 0 end

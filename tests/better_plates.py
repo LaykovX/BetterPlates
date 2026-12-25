@@ -15,7 +15,7 @@ local F = {}
 for name in ([[SetFrameStrata SetToplevel SetClampedToScreen SetMovable RegisterForDrag StartMoving StopMovingOrSizing
     SetBackdrop SetBackdropColor SetBackdropBorderColor SetFont SetTextColor SetJustifyH SetJustifyV SetTexCoord SetVertexColor
     SetGradient SetGradientAlpha SetDesaturated SetBlendMode SetDrawLayer SetOrientation SetValueStep SetThumbTexture SetStatusBarColor
-    SetStatusBarTexture EnableMouseWheel UnregisterEvent UnregisterAllEvents SetAutoFocus ClearFocus SetFocus
+    SetStatusBarTexture EnableMouseWheel UnregisterEvent UnregisterAllEvents SetAutoFocus
     SetMaxLetters SetNormalTexture SetPushedTexture SetHighlightTexture SetDisabledTexture SetCheckedTexture RegisterForClicks Raise Lower
     SetShadowColor SetShadowOffset SetWordWrap SetNonSpaceWrap SetReverse SetCooldown SetTextInsets SetResizable SetMinResize SetMaxResize
     StartSizing SetFontObject SetNormalFontObject SetHighlightFontObject SetHitRectInsets HighlightText SetOwner AddLine SetSpacing
@@ -101,6 +101,8 @@ function F:GetValue() return self.value end
 function F:SetChecked(v) self.checked = v end
 function F:GetChecked() return self.checked end
 function F:HasFocus() return false end
+function F:SetFocus() self.focus = true; if self.scripts.OnEditFocusGained then self.scripts.OnEditFocusGained(self) end end
+function F:ClearFocus() if self.focus then self.focus = nil; if self.scripts.OnEditFocusLost then self.scripts.OnEditFocusLost(self) end end end
 function F:SetScrollChild(c) self.child = c end
 function F:GetScrollChild() return self.child end
 function F:SetVerticalScroll(v) self.scrolled = v end
@@ -291,6 +293,12 @@ assert(groups() == "11130", groups())
 Config:Set("friendlyAuras.enable", true); assert(groups() == "11134", groups())
 Config:Set("auras.priority.center.enable", false); assert(groups() == "01134"); Config:Set("auras.priority.center.enable", true)
 local kick = enemy.priorityLeftIcons[1]
+for key, icons in pairs({center = enemy.priorityCenterIcons, left = enemy.priorityLeftIcons, right = enemy.priorityRightIcons, bottom = enemy.priorityBottomIcons}) do
+    local path = "auras.priority." .. key .. "."
+    local _, _, _, x, y = icons[1]:GetPoint()
+    Config:Set(path .. "xOffset", Config:Get(path .. "xOffset") + 7); Config:Set(path .. "yOffset", Config:Get(path .. "yOffset") - 5)
+    local _, _, _, x2, y2 = icons[1]:GetPoint(); assert(x2 - x == 7 and y2 - y == -5, key .. " moves")
+end
 now = now + 5; kick.scripts.OnUpdate(kick, 1); assert(groups() == "11134" and kick.expiration > now, "starts again when it runs out")
 assert(count(pet.priorityCenterIcons) == 1 and count(pet.priorityBottomIcons) == 3 and count(pet.friendlyIcons) == 0)
 Config:Set("friendlyAuras.units.friendlyPet.enable", false); assert(count(pet.priorityCenterIcons) == 0)
@@ -560,6 +568,50 @@ end
 assert(names() == "1 2 3", names())
 Config:Set("units.ENEMY_PLAYER.name.arenaNumber", false); assert(names() == "Garrosh Sylvanas Voljin", names())
 Config:Set("units.ENEMY_PLAYER.name.arenaNumber", true); assert(names() == "1 2 3")
+''')
+
+# --- A number typed next to a slider.
+lua = client()
+lua.execute(r'''
+local function cellOf(page, y)   -- the first slider of the page, by the value it shows
+    Config:Select(page); for _, w in ipairs(Config.current.widgets) do if w.number and w.number:GetText() == y then return w end end
+end
+local function write(cell, text, key) cell.number:SetFocus(); cell.number:SetText(text); cell.number.scripts[key or "OnEnterPressed"](cell.number); return cell.number:GetText() end
+Config:Toggle()
+local x = cellOf("auras", "-5"); local slot = db.auras.priority.left
+assert(write(x, "-37") == "-37" and slot.xOffset == -37 and x.slider:GetValue() == -37, "typed")
+assert(write(x, " 12,6 ") == "13" and slot.xOffset == 13, "comma, rounded to the step")
+assert(write(x, "999") == "200" and slot.xOffset == 200, "kept in range")
+for _, bad in ipairs({"", "abc", "-", "1e5", "nan", "0x10"}) do assert(write(x, bad) == "200" and slot.xOffset == 200, bad) end
+assert(write(x, "5", "OnEscapePressed") == "200" and slot.xOffset == 200, "escape")
+slot.xOffset = 1.5; x:Refresh(); write(x, x.number:GetText()); assert(slot.xOffset == 1.5, "untouched stays exact")
+local v = cellOf("general", "110%"); assert(write(v, "85%") == "85%" and math.abs(db.stackV - 0.85) < 1e-9 and write(v, "120") == "120%", "percent")
+''')
+
+# --- Friendly plates stack too, with each other and with the enemies; names alone do not.
+lua = client()
+lua.execute(STOCK + r'''
+local ps = {stock("Popucho", 0, 0, 1, 400), stock("Aseregg", 0, 0, 1, 410), stock("Garrosh", .78, .61, .43, 405), stock("Keeper", 0, 1, 0, 402)}
+frames(200)
+local function tops()   -- where each bar ends up
+    local t = {}
+    for _, p in ipairs(ps) do local s = p.UnitFrame._bpStack; if s and p.UnitFrame.UnitType then t[#t + 1] = s.top + s.offset end end
+    table.sort(t); return t
+end
+assert(ps[1].UnitFrame.UnitReaction > 4 and ps[3].UnitFrame.UnitReaction < 4)
+local t = tops(); assert(#t == 4)
+for i = 2, 4 do assert(t[i] - t[i - 1] > 20, "bars " .. i .. " on top of each other: " .. t[i] - t[i - 1]) end
+Config:Set("nameOnly.friendlyNPC", true); frames(200); assert(ps[4].UnitFrame._bpStack.offset == 0 and not ps[4].clamp, "a name")
+Config:Set("motionType", "OVERLAP"); frames(200)
+for _, p in ipairs(ps) do assert(p.UnitFrame._bpStack.offset == 0 and not p.clamp, "overlap leaves them alone") end
+''')
+
+# --- Every totem is in the options, under its element.
+lua = client()
+lua.execute(r'''
+local count = {}
+for _, info in ipairs(NP.TotemList) do count[info.element] = (count[info.element] or 0) + 1 end
+assert(count.EARTH == 6 and count.FIRE == 6 and count.WATER == 5 and count.AIR == 5 and #NP.TotemList == 22)
 ''')
 
 # --- Another nameplate addon is offered to be switched off.

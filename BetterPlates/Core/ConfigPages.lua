@@ -196,9 +196,14 @@ Config:AddPage("totems", "Totems", function(p)
     p:Header("Totems to show", "Icon styles only: an unchecked totem has no plate.")
     p:Button("All", function() for _, info in ipairs(NP.TotemList) do BP.db.nameplates.totems.selected[info.key] = true end Config:Changed() end)
     p:Button("None", function() for _, info in ipairs(NP.TotemList) do BP.db.nameplates.totems.selected[info.key] = false end Config:Changed() end)
-    p:Columns(3)
-    for _, info in ipairs(NP.TotemList) do
-        p:Check(GetSpellInfo(info.spellID) or info.fallback, "totems.selected." .. info.key, nil, nil, info.icon)
+    for _, group in ipairs({{"EARTH", "Earth"}, {"FIRE", "Fire"}, {"WATER", "Water"}, {"AIR", "Air"}}) do
+        p:Header(group[2])
+        p:Columns(3)
+        for _, info in ipairs(NP.TotemList) do
+            if info.element == group[1] then
+                p:Check(GetSpellInfo(info.spellID) or info.fallback, "totems.selected." .. info.key, nil, nil, info.icon)
+            end
+        end
     end
 end)
 
@@ -216,6 +221,10 @@ Config:AddPage("auras", "Buffs and debuffs", function(p)
     p:Button("Row: your debuffs", Edit("bottom"))
     p:Button("Blacklist", Edit("blacklist"))
     p:Columns(2)
+    for _, group in ipairs({{"center", "Crowd control"}, {"left", "Interrupts"}, {"right", "Defensives"}, {"bottom", "Your debuffs"}}) do
+        p:Slider(group[2] .. ": X", "auras.priority." .. group[1] .. ".xOffset", -200, 200, 1)
+        p:Slider(group[2] .. ": Y", "auras.priority." .. group[1] .. ".yOffset", -150, 200, 1)
+    end
     p:Header("Allies")
     p:Check("Show on allies", "friendlyAuras.enable")
     p:Check("On friendly pets and summons", "friendlyAuras.units.friendlyPet.enable", "Crowd control, interrupts, defensives and your own, as on the enemies.")
