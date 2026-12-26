@@ -25,6 +25,7 @@ function BP:InitializeDatabase()
     if type(BetterPlatesDB) ~= "table" then BetterPlatesDB = {} end
     local saved = BetterPlatesDB.profile
     saved = type(saved) == "table" and type(saved.nameplates) == "table" and saved.nameplates
+    local older = saved
     local oneList = saved and saved.allyPetShown == nil
     saved = saved and saved.auras
     -- The pets used the switches, places and sizes of the enemies: what they have not got of their own starts from there.
@@ -39,6 +40,8 @@ function BP:InitializeDatabase()
             end
         end
     end
+    -- A profile already in use keeps its look: what it lacks comes from the defaults it was made with.
+    if older then self:MergeDefaults(self.SecondDefaults, older) end
     BetterPlatesDB.profile = self:MergeDefaults(self.Defaults, BetterPlatesDB.profile)
     self.db = BetterPlatesDB.profile
     local auras = self.db.nameplates.auras
@@ -80,7 +83,8 @@ local floor = math.floor
 -- The text comes from other people: it is parsed, never run.
 -- A change of the defaults needs a new prefix, and the old values for the texts already out there.
 -- BPP2 had one list of pets for both sides, and one set of switches for the auras of enemies and pets.
-local PREFIX, SHARED_PREFIX, FIRST_PREFIX = "BPP3:", "BPP2:", "BPP1:"
+-- BPP3 had the second defaults, like both before it.
+local PREFIX, SECOND_PREFIX, SHARED_PREFIX, FIRST_PREFIX = "BPP4:", "BPP3:", "BPP2:", "BPP1:"
 
 local function Write(v, out)
     local kind = type(v)
@@ -203,15 +207,16 @@ end
 function BP:ReadProfile(text)
     text = string.gsub(text or "", "%s", "")
     local prefix = text:sub(1, #PREFIX)
-    if prefix ~= PREFIX and prefix ~= SHARED_PREFIX and prefix ~= FIRST_PREFIX then return nil end
+    if prefix ~= PREFIX and prefix ~= SECOND_PREFIX and prefix ~= SHARED_PREFIX and prefix ~= FIRST_PREFIX then return nil end
     local ok, profile = pcall(function()
         local raw = Decode(text:sub(#PREFIX + 1))
         local data, stop = Read(raw, 1, 0)
         if type(data) ~= "table" or stop ~= #raw + 1 then error("profile") end
         DropWrongTypes(data, self.Defaults.nameplates)
         if prefix == FIRST_PREFIX then data = self:MergeDefaults(self.FirstDefaults, data) end
+        if prefix ~= PREFIX then data = self:MergeDefaults(self.SecondDefaults, data) end
         data = self:MergeDefaults(self.Defaults.nameplates, data)
-        if prefix ~= PREFIX then
+        if prefix == SHARED_PREFIX or prefix == FIRST_PREFIX then
             SplitPetLists(data)
             SplitAuraSwitches(data.auras)
         end

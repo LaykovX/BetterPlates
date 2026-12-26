@@ -189,7 +189,7 @@ function NP:Update_Name(frame)
             local c = pc.friendlyNPC or colors.good
             r, g, b = c.r, c.g, c.b
         else
-            local c = pc.enemyNPC or colors.bad
+            local c = self:IsBoss(frame) and pc.boss or pc.enemyNPC or colors.bad
             r, g, b = c.r, c.g, c.b
         end
     end

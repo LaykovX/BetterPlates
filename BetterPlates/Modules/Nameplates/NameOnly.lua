@@ -5,6 +5,13 @@ local NP = BP:GetModule("NamePlates")
 -- layout of the unit settings; the target keeps its full plate.
 local FRIENDLY = {FRIENDLY_PLAYER = true, FRIENDLY_PET = true, FRIENDLY_NPC = true}
 
+-- The skull of the client. It is made transparent, but still shown or hidden by the client.
+function NP:IsBoss(frame)
+    if frame.UnitType ~= "ENEMY_NPC" and frame.UnitType ~= "FRIENDLY_NPC" then return false end   -- a player far above you has it too
+    if frame.previewBoss ~= nil then return frame.previewBoss end
+    return frame.BossIcon and frame.BossIcon:IsShown()
+end
+
 function NP:IsNameOnly(frame)
     if frame.previewNameOnly ~= nil then return frame.previewNameOnly end
     if frame.isTarget then return false end
@@ -12,6 +19,7 @@ function NP:IsNameOnly(frame)
     -- NPCs have their own switches, in a raid or not. A gargoyle or an image is a pet, not an NPC.
     if frame.UnitType ~= "ENEMY_NPC" and frame.UnitType ~= "FRIENDLY_NPC" then return false end
     local db, reaction = self.db.nameOnly, frame.UnitReaction or 2
+    if db.bossBars and self:IsBoss(frame) then return false end
     local on
     if frame.UnitType == "FRIENDLY_NPC" or reaction > 4 then on = db.friendlyNPC
     elseif reaction == 4 then on = db.neutralNPC

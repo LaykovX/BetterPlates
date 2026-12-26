@@ -92,7 +92,7 @@ function NP:Update_HealthColor(frame)
             local c = pc.friendlyNPC or db.reactions.good
             r, g, b = c.r, c.g, c.b
         else
-            local c = pc.enemyNPC or db.reactions.bad
+            local c = self:IsBoss(frame) and pc.boss or pc.enemyNPC or db.reactions.bad
             r, g, b = c.r, c.g, c.b
         end
     end

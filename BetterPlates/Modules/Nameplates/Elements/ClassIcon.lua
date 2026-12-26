@@ -55,10 +55,18 @@ local function IsAboveName(frame)
     return frame.UnitType == "FRIENDLY_PLAYER" and NP.db.icons.classIcons.friendlySide == "TOP"
 end
 
+-- Where allies are names only, the target included: it keeps its bar, not the icon.
+local function IsHiddenByPlace(frame)
+    if frame.UnitType ~= "FRIENDLY_PLAYER" or not NP.db.nameOnly.hideClassIcon then return false end
+    if frame.previewNameOnly ~= nil then return frame.previewNameOnly end
+    return NP.nameOnlyActive
+end
+
 local function ClassIconAllowed(frame)
     if not frame or not frame.UnitClass then return false end
     if frame.UnitType ~= "ENEMY_PLAYER" and frame.UnitType ~= "FRIENDLY_PLAYER" then return false end
     if NP:GetLayoutUnitType(frame) == "NAME_ONLY" and not IsAboveName(frame) then return false end
+    if IsHiddenByPlace(frame) then return false end
     if frame.UnitType == "FRIENDLY_PLAYER" and not NP:IsFriendlyClassStylingAllowed(frame) then return false end
     if frame.unit and UnitExists(frame.unit) and not UnitIsPlayer(frame.unit) then return false end
 

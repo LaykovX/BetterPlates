@@ -152,7 +152,7 @@ end
 function NP:GetPlateScale(frame)
     if self:GetTotemInfoByName(frame.UnitName) then return 1 end
     local minion = self:GetMinion(frame)
-    local scale = minion and self.db.minions[minion] or self.db.scale[frame.UnitType] or 1
+    local scale = minion and self.db.minions[minion] or self:IsBoss(frame) and self.db.scale.BOSS or self.db.scale[frame.UnitType] or 1
     return math.max(0.3, math.min(2, scale))
 end
 

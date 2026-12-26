@@ -20,10 +20,10 @@ BP.Defaults = {
         },
         auras = {
             petPlaces = {
-                bottom = { enable = true, xOffset = 0, yOffset = 24, size = 19 },
-                center = { enable = true, xOffset = 0, yOffset = 55, size = 30 },
-                left = { enable = true, xOffset = -5, yOffset = 0, size = 20 },
-                right = { enable = true, xOffset = 4, yOffset = 0, size = 20 },
+                bottom = { enable = false, xOffset = 0, yOffset = 13, size = 19 },
+                center = { enable = true, xOffset = 0, yOffset = 17, size = 30 },
+                left = { enable = false, xOffset = -5, yOffset = 0, size = 20 },
+                right = { enable = false, xOffset = 4, yOffset = 0, size = 20 },
             },
             blacklist = {
                 names = { ["blood frenzy"] = true, ["deep wounds"] = true, trauma = true },
@@ -102,7 +102,7 @@ BP.Defaults = {
             units = {
                 enemyPet = { enable = true },
                 enemyPlayer = { enable = true },
-                npcTarget = { enable = false },
+                npcTarget = { enable = true },
             },
         },
         castbarMode = "BOTH",
@@ -125,7 +125,7 @@ BP.Defaults = {
         enable = true,
         font = "Default",
         friendlyAuras = {
-            cc = { enable = false, inClassIcon = true, xOffset = 0, yOffset = 45, size = 26 },
+            cc = { enable = true, inClassIcon = true, xOffset = 0, yOffset = 45, size = 26 },
             blacklist = {
                 names = {},
                 spells = {},
@@ -189,9 +189,9 @@ BP.Defaults = {
                 enemyXOffset = 0,
                 enemyYOffset = 0,
                 enemyZoom = 0,
-                friendly = false,
-                friendlySize = 18,
-                friendlyStyle = "SQUARE",
+                friendly = true,
+                friendlySize = 35,
+                friendlyStyle = "CIRCLE",
                 friendlyXOffset = 0,
                 friendlyYOffset = 0,
                 friendlyZoom = 0,
@@ -223,12 +223,12 @@ BP.Defaults = {
                     },
                 },
                 pet = true,
-                petSize = 30,
+                petSize = 25,
                 petSide = "TOP",
                 enemySide = "RIGHT",
-                friendlySide = "RIGHT",
+                friendlySide = "TOP",
                 petXOffset = 0,
-                petYOffset = 30,
+                petYOffset = 21,
                 size = 17,
                 xOffset = 0,
                 yOffset = 10,
@@ -268,13 +268,13 @@ BP.Defaults = {
             yOffset = 10,
         },
         motionType = "OVERLAP",
-        stackV = 1.1,
+        stackV = 1,
         stackH = 0.8,
         targetBorder = { enable = true, color = { r = 1, g = 1, b = 1 } },
         scale = {
             ENEMY_PLAYER = 1, FRIENDLY_PLAYER = 1,
-            ENEMY_NPC = 0.9, FRIENDLY_NPC = 0.8,
-            ENEMY_PET = 0.8, FRIENDLY_PET = 0.7,
+            ENEMY_NPC = 0.9, FRIENDLY_NPC = 0.8, BOSS = 1,
+            ENEMY_PET = 0.8, FRIENDLY_PET = 0.6,
         },
         minions = {
             MIRROR_IMAGE = 0.5, GARGOYLE = 0.8, SPIRIT_WOLF = 0.6, ARMY = 0.5, BLOODWORM = 0.5, RUNE_WEAPON = 0.6,
@@ -284,24 +284,25 @@ BP.Defaults = {
         petHideInstances = true,
         petShown = {
             HUNTER_PET = true, FELHUNTER = true, SUCCUBUS = true, FELGUARD = false, IMP = false, VOIDWALKER = false, GHOUL = true,
-            MIRROR_IMAGE = false, GARGOYLE = true, SPIRIT_WOLF = true, ARMY = false, BLOODWORM = false, RUNE_WEAPON = false,
+            MIRROR_IMAGE = false, GARGOYLE = true, SPIRIT_WOLF = false, ARMY = false, BLOODWORM = false, RUNE_WEAPON = false,
             TREANT = false, SHADOWFIEND = true, WATER_ELEMENTAL = false, SNAKES = false, INFERNAL = false, ELEMENTALS = false,
         },
         allyPetHideInstances = true,
         allyPetShown = {
-            HUNTER_PET = true, FELHUNTER = true, SUCCUBUS = true, FELGUARD = false, IMP = false, VOIDWALKER = false, GHOUL = true,
-            MIRROR_IMAGE = false, GARGOYLE = true, SPIRIT_WOLF = true, ARMY = false, BLOODWORM = false, RUNE_WEAPON = false,
-            TREANT = false, SHADOWFIEND = true, WATER_ELEMENTAL = false, SNAKES = false, INFERNAL = false, ELEMENTALS = false,
+            HUNTER_PET = true, FELHUNTER = true, SUCCUBUS = true, FELGUARD = false, IMP = false, VOIDWALKER = false, GHOUL = false,
+            MIRROR_IMAGE = false, GARGOYLE = true, SPIRIT_WOLF = false, ARMY = false, BLOODWORM = false, RUNE_WEAPON = false,
+            TREANT = false, SHADOWFIEND = false, WATER_ELEMENTAL = false, SNAKES = false, INFERNAL = false, ELEMENTALS = false,
         },
-        nameOnly = { hostileNPC = true, neutralNPC = true, friendlyNPC = true, enable = true, places = { raid = true, party = true, pvp = false, arena = false, world = false }, autoShow = true, shade = true },
+        nameOnly = { hostileNPC = false, neutralNPC = true, friendlyNPC = true, enable = true, places = { raid = true, party = true, pvp = false, arena = false, world = false }, autoShow = true, shade = true, hideClassIcon = true, bossBars = true },
         petCastBars = { enable = true, importantOnly = true },
         plateColors = {
+            boss = { b = 0.25, g = 0.25, r = 0.78 },
             enemyNPC = { b = 0.25, g = 0.25, r = 0.78 },
             enemyPet = { b = 0.25, g = 0.25, r = 0.78 },
             enemyPlayer = { b = 0.25, g = 0.25, r = 0.78 },
             friendlyNPC = { b = 0.25, g = 0.78, r = 0.25 },
             friendlyPet = { b = 0.25, g = 0.78, r = 0.25 },
-            friendlyPlayer = { b = 0.95, g = 0.5, r = 0.25 },
+            friendlyPlayer = { b = 0.0314, g = 0.6745, r = 0.4392 },
             neutralNPC = { b = 0.25, g = 0.7, r = 0.85 },
         },
         plateSize = { enemyHeight = 40, enemyWidth = 120, friendlyHeight = 40, friendlyWidth = 120 },
@@ -337,14 +338,14 @@ BP.Defaults = {
                 },
                 text = {
                     color = { b = 1, g = 1, r = 1 },
-                    enable = true,
+                    enable = false,
                     font = "Default",
                     fontOutline = "OUTLINE",
                     fontSize = 9,
                     xOffset = 0,
                     yOffset = 9,
                 },
-                width = 70,
+                width = 30,
                 xOffset = 0,
                 yOffset = 1,
             },
@@ -379,7 +380,7 @@ BP.Defaults = {
                 EARTH_ELEMENTAL = false,
                 FIRE_ELEMENTAL = false,
             },
-            size = 30,
+            size = 32,
             tickCountdown = true,
             tickPulse = true,
             tickSwipe = true,
@@ -996,7 +997,44 @@ BP.Defaults = {
     },
 }
 
--- The first defaults, where they were not the ones above. A "BPP1:" text leaves out what was equal to them.
+-- The second defaults, where they were not the ones above: for "BPP1:" to "BPP3:" texts, and for what a saved
+-- profile from then does not have yet.
+BP.SecondDefaults = {
+    allyPetShown = { GHOUL = true, SHADOWFIEND = true, SPIRIT_WOLF = true },
+    auras = {
+        petPlaces = {
+            bottom = { enable = true, yOffset = 24 },
+            center = { yOffset = 55 },
+            left = { enable = true },
+            right = { enable = true },
+        },
+        units = {
+            npcTarget = { enable = false },
+        },
+    },
+    friendlyAuras = {
+        cc = { enable = false },
+    },
+    icons = {
+        classIcons = { friendly = false, friendlySide = "RIGHT", friendlySize = 18, friendlyStyle = "SQUARE", petSize = 30, petYOffset = 30 },
+    },
+    nameOnly = { hideClassIcon = false, hostileNPC = true },
+    petShown = { SPIRIT_WOLF = true },
+    plateColors = {
+        friendlyPlayer = { b = 0.95, g = 0.5, r = 0.25 },
+    },
+    scale = { FRIENDLY_PET = 0.7 },
+    stackV = 1.1,
+    totems = {
+        nameplate = {
+            text = { enable = true },
+            width = 70,
+        },
+        size = 30,
+    },
+}
+
+-- The first defaults, where they were not the second ones. A "BPP1:" text leaves out what was equal to them.
 BP.FirstDefaults = {
     auras = {
         priority = {
