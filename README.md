@@ -10,6 +10,7 @@ Retail style nameplates for World of Warcraft 3.3.5a (Wrath of the Lich King). O
 - Crowd control, interrupts, defensives and your own debuffs around the plate, on enemies (targeted or not), pets and allies, each with its own switches.
 - Cast bars, including those of pets you have not targeted.
 - Friendly plates as names only in the places you choose (raids, dungeons, battlegrounds, arenas, the world), and NPCs too if wanted, with bosses keeping their bar.
+- For tanks: another color for the enemies that are fighting somebody else.
 - Arena opponents named 1, 2 and 3.
 - Plates that stack upwards like in Retail.
 - Options with a live preview, and profiles exported and imported as text.

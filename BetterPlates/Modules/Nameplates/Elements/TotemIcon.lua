@@ -213,14 +213,9 @@ function NP:ApplyTotemNameplate(frame, info, db, full)
     end
     -- Hide health text inherited from the NPC layout.
     HideElement(health.Text)
-    local layers = health._bpTextOutlineLayers
-    if layers then
-        for i = 1, #layers do layers[i]:Hide() end
-    end
     health._bpHealthTextFormat = nil
     health._bpHealthTextTargetOnly = nil
     health._bpHealthTextVisible = nil
-    health._bpTextOutlineActive = nil
     health:ClearAllPoints()
     local drop = full and ((db.size or 36) + 14) / 2 or 0
     health:SetPoint("CENTER", frame, "CENTER", plateDB.xOffset or 0, (plateDB.yOffset or 0) - drop)

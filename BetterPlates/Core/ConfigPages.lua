@@ -139,6 +139,13 @@ Config:AddPage("npc", "NPCs", function(p)
     p:Color("Friendly", "plateColors.friendlyNPC")
 end)
 
+Config:AddPage("tank", "Tank", function(p)
+    p:Header("Aggro", "In combat, the enemies that are fighting somebody else change color.")
+    p:Check("Color the enemies you do not have", "tank.enable")
+    p:Check("Only while tanking", "tank.stanceOnly", "Defensive Stance, Bear Form, Frost Presence or Righteous Fury.", "tank.enable")
+    p:Color("Not on you", "tank.color")
+end)
+
 -- A row of tabs: the pages reached from one entry of the list.
 local function Tabs(p, pages)
     p:Columns(3)

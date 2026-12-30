@@ -50,6 +50,7 @@ local SAMPLES = {
         {name = "Uther", type = "FRIENDLY_PLAYER", reaction = 5, class = "PALADIN", nameOnly = true, health = 0.4},
         {name = "Valeera", type = "FRIENDLY_PLAYER", reaction = 5, class = "ROGUE", nameOnly = true, health = 0.7}},
     npc = {HOSTILE, {name = "The Lich King", type = "ENEMY_NPC", reaction = 2, boss = true}, {name = "Boar", type = "ENEMY_NPC", reaction = 4}, {name = "Innkeeper", type = "FRIENDLY_NPC", reaction = 5}},
+    tank = {{name = "On you", type = "ENEMY_NPC", reaction = 2}, {name = "On the healer", type = "ENEMY_NPC", reaction = 2, lost = true}},
     pets = {PET, {name = "Ebon Gargoyle", type = "ENEMY_NPC", reaction = 2}, {name = "Mirror Image", type = "ENEMY_NPC", reaction = 2},
         {name = "Spirit Wolf", type = "ENEMY_NPC", reaction = 2}},
     petsAllies = {{name = "Broken Tooth", type = "FRIENDLY_PET", reaction = 5}, {name = "Ebon Gargoyle", type = "FRIENDLY_NPC", reaction = 5},
@@ -115,6 +116,7 @@ function Config:UpdatePreview()
             frame.UnitName, frame.UnitType, frame.UnitReaction, frame.UnitClass = sample.name, sample.type, sample.reaction, sample.class
             frame.previewNameOnly = sample.nameOnly or false
             if self.currentKey == "npc" then frame.previewNameOnly = nil end   -- follows the switches of the page
+            frame._bpAggroLost = sample.lost
             frame.previewBoss = sample.boss or false
             frame.previewHealth = sample.health or 0.85
             frame.previewCast = sample.cast

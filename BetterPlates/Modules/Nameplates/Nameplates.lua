@@ -52,9 +52,9 @@ local hasTarget = false
 local plateID = 0
 
 -- Keep cheap visual updates fast; slower identity/layout work is budgeted.
-local HEAVY_UPDATE_INTERVAL = 0.05
-local HEAVY_UPDATES_PER_FRAME = 5
-local HEAVY_MAX_WAIT = 0.25   -- the plates come in the same order every frame: without it the last ones could wait forever
+local HEAVY_UPDATE_INTERVAL = 0.1
+local HEAVY_UPDATES_PER_FRAME = 3
+local HEAVY_MAX_WAIT = 0.4   -- the plates come in the same order every frame: without it the last ones could wait forever
 local MOUSEOVER_PROBE_DURATION = 0.14
 local MOUSEOVER_PROBE_INTERVAL = 0.015
 local NATIVE_HIDE_INTERVAL = 0.15
@@ -1701,6 +1701,7 @@ function NP:OnHide()
     frame.NeutralNPCLayoutAttackable = nil
     frame._bpNeutralNPCMouseoverProof = nil
     frame.UnitReaction = nil
+    frame._bpAggroLost = nil
     frame._bpFrameLevelBase = nil
     frame._bpNativeHidden = nil
     frame._bpHealthKey = nil
@@ -1756,7 +1757,14 @@ end
 function NP:SuppressNativeThreat(frame)
     -- Blizzard can reshow the threat glow between scan ticks. Suppress it on the light pass.
     if not frame then return end
-    BP:WipeObject(frame.Threat)
+    local glow = frame.Threat
+    if self.db.tank.enable and glow then
+        -- Tank.lua reads whether the client shows it: it stays, with nothing to see.
+        if not glow._bpBlank then glow:SetTexCoord(0, 0, 0, 0); glow._bpBlank = true end
+        SetAlphaIfChanged(glow, 0)
+        return
+    end
+    BP:WipeObject(glow)
 end
 
 function NP:HideNativePlateParts(frame, force)
@@ -1786,7 +1794,6 @@ function NP:HideNativePlateParts(frame, force)
     BP:WipeObject(frame.oldCastBarBorder)
     BP:WipeObject(frame.oldBorder)
     BP:WipeObject(frame.oldHighlight)
-    BP:WipeObject(frame.Threat)
     if frame.BossIcon then frame.BossIcon:SetAlpha(0) end
     if frame.EliteIcon then frame.EliteIcon:SetAlpha(0) end
 end
@@ -1991,7 +1998,11 @@ end
 
 function NP:UpdateVisiblePlate(frame)
     if not frame then return end
-    self:UpdatePetFilter(frame)
+    local now = GetTime()
+    if now >= (frame._bpNextFilter or 0) then
+        frame._bpNextFilter = now + 0.1
+        self:UpdatePetFilter(frame)
+    end
     if frame._bpFiltered then self:HideNativePlateParts(frame) end   -- the client keeps showing its own
     if not frame:IsShown() then return end
     self:BumpPerf("visibleUpdates")
@@ -2003,17 +2014,18 @@ function NP:UpdateVisiblePlate(frame)
         frame.parentAlpha = nil
     end
 
-    if hasTarget and parent and parent.SetAlpha then
+    if hasTarget and parent and frame.parentAlpha ~= 1 then
         parent:SetAlpha(1)
     end
 
     self:HideNativePlateParts(frame)
-    self:Update_Health(frame)
+    if self.AbsorptionActive or frame.oldHealthBar:GetValue() ~= frame.Health._bpHealthValue then self:Update_Health(frame) end
     self:Update_CastBar(frame, nil, frame.unit or frame.castbarUnit)
-    self:Update_Highlight(frame, hasTarget, frame.parentAlpha)
+    self:UpdateAggro(frame)
+    -- Without a target there is nothing to fade; the change of target and the heavy pass do the rest.
+    if hasTarget or frame._bpTargetOpacity then self:Update_Highlight(frame, hasTarget, frame.parentAlpha) end
 
     -- Heavy semantic/layout work is fixed-interval per plate, not FPS-bound.
-    local now = GetTime()
     if frame._bpNextHeavyUpdate and now < frame._bpNextHeavyUpdate then
         self:BumpPerf("lightVisibleSkips")
         return
@@ -2205,7 +2217,7 @@ function NP:OnCreated(plate)
     self:QueueObject(CastBar)
     self:QueueObject(Level)
     self:QueueObject(Name)
-    self:QueueObject(Threat)
+    self:SuppressNativeThreat(unitFrame)
     self:QueueObject(Border)
     self:QueueObject(CastBarBorder)
     self:QueueObject(CastBarShield)
@@ -2294,6 +2306,7 @@ function NP:OnUpdate(elapsed)
     NP:RunNativeClassProbes()
     if NP.ProcessAuraQueue then NP:ProcessAuraQueue() end
     NP:RunMouseoverProbe()
+    NP:UpdateTankMode()
 
     local visible = 0
     for frame in pairs(NP.VisiblePlates) do
@@ -2419,14 +2432,16 @@ function NP:UPDATE_MOUSEOVER_UNIT()
 
     for frame in pairs(self.VisiblePlates or {}) do
         if frame and frame.IsShown and frame:IsShown() then
-            if self:RefreshNativePlateName(frame) and self.Clear_Auras then
+            local renamed = self:RefreshNativePlateName(frame)
+            if renamed and self.Clear_Auras then
                 self:Clear_Auras(frame)
             end
             self:SetMouseoverFrame(frame)
             if (frame.isTotemPlate == true) ~= (self:GetTotemInfoByName(frame.UnitName) ~= nil) then
                 self:EnsureUnitTypeLayout(frame)
             end
-            if self.Update_Auras then self:Update_Auras(frame, "mouseover-event") end
+            -- The auras of the others have not changed; a plate the mouse leaves is updated by SetMouseoverFrame.
+            if (renamed or frame.isMouseover) and self.Update_Auras then self:Update_Auras(frame, "mouseover-event") end
         end
     end
 end
@@ -2548,6 +2563,7 @@ function NP:UpdateCVars()
     BP:SafeSetCVar("ShowClassColorInNameplate", "1")
     BP:SafeSetCVar("ShowClassColorInFriendlyNameplate", "1")
     BP:SafeSetCVar("showVKeyCastbar", "0")
+    if self.db.tank.enable then BP:SafeSetCVar("threatWarning", "3") end   -- without it the client keeps no glow outside groups
     local totems = self.db.totems
     BP:SafeSetCVar("nameplateShowEnemyTotems", totems.enable and totems.showEnemy and "1" or "0")
     BP:SafeSetCVar("nameplateShowFriendlyTotems", totems.enable and totems.showFriendly and "1" or "0")

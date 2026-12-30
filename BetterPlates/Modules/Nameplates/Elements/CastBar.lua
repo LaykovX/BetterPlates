@@ -68,6 +68,15 @@ local function HideNativeCastBarParts(frame)
     BP:WipeObject(frame.oldCastBarBorder)
 end
 
+-- A bar already at rest is left alone: writing its texts again on every frame is what costs in a crowd.
+local function RestCastBar(frame, castBar)
+    if frame.oldCastBar and frame.oldCastBar:IsShown() then HideNativeCastBarParts(frame) end
+    if castBar:IsShown() or castBar.casting or castBar.channeling or (castBar.holdTime or 0) > 0 then
+        ResetCast(castBar)
+        castBar:Hide()
+    end
+end
+
 local function HasProtectedCastAura(unit)
     if not unit or not UnitExists(unit) then return false end
 
@@ -460,11 +469,16 @@ function NP:Update_CastBar(frame, event, unit)
         return
     end
 
+    -- Most plates of a crowd: nobody to ask, no cast of a pet in the log, nothing on screen.
+    if not unit and not frame.unit and not frame.castbarUnit and not next(petCasts) and not castBar:IsShown() then
+        castBar.loggedCast = nil
+        RestCastBar(frame, castBar)
+        return
+    end
+
     local db = GetCastBarDBForFrame(self.db, frame)
     if not CastBarAllowedByMode(self.db, frame.UnitType) or not db or not db.enable or not frame.Health or not frame.Health:IsShown() then
-        HideNativeCastBarParts(frame)
-        ResetCast(castBar)
-        castBar:Hide()
+        RestCastBar(frame, castBar)
         return
     end
 
@@ -473,9 +487,7 @@ function NP:Update_CastBar(frame, event, unit)
     -- Without a token a summon is still an NPC for the plate.
     local isPet = IsPetUnitType(frame.UnitType) or self:GetMinion(frame) ~= nil
     if isPet and not PetCastBarAllowed(self.db, frame, unit) then
-        HideNativeCastBarParts(frame)
-        ResetCast(castBar)
-        castBar:Hide()
+        RestCastBar(frame, castBar)
         return
     end
 
@@ -484,9 +496,7 @@ function NP:Update_CastBar(frame, event, unit)
     castBar.loggedCast = logged
     if not unit and not logged then
         if not castBar.holdTime or castBar.holdTime <= 0 then
-            HideNativeCastBarParts(frame)
-            ResetCast(castBar)
-            castBar:Hide()
+            RestCastBar(frame, castBar)
         end
         return
     end
@@ -520,8 +530,7 @@ function NP:Update_CastBar(frame, event, unit)
                 castBar:Hide()
             end
         elseif not castBar.holdTime or castBar.holdTime <= 0 then
-            ResetCast(castBar)
-            castBar:Hide()
+            RestCastBar(frame, castBar)
         end
         return
     end

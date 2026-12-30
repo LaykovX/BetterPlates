@@ -69,6 +69,7 @@ local function IsNPCUnitType(unitType)
 end
 
 local function HideHighlightFrame(hl)
+    if not hl:IsShown() then return end   -- it is shown whenever one of its glows is
     HideGlow(hl.HealthGlow)
     HideGlow(hl.IconGlow)
     hl:Hide()

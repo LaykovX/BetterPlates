@@ -270,6 +270,7 @@ BP.Defaults = {
         motionType = "OVERLAP",
         stackV = 1,
         stackH = 0.8,
+        tank = { enable = true, stanceOnly = true, color = { r = 0.75, g = 0.25, b = 1 } },
         targetBorder = { enable = true, color = { r = 1, g = 1, b = 1 } },
         scale = {
             ENEMY_PLAYER = 1, FRIENDLY_PLAYER = 1,

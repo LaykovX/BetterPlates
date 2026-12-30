@@ -183,13 +183,13 @@ function NP:Update_Name(frame)
             local c = pc.friendlyPlayer or colors.friendlyPlayer
             r, g, b = c.r, c.g, c.b
         elseif frame.UnitReaction == 4 then
-            local c = pc.neutralNPC or colors.neutral
+            local c = self:GetAggroColor(frame) or pc.neutralNPC or colors.neutral
             r, g, b = c.r, c.g, c.b
         elseif frame.UnitReaction and frame.UnitReaction > 4 then
             local c = pc.friendlyNPC or colors.good
             r, g, b = c.r, c.g, c.b
         else
-            local c = self:IsBoss(frame) and pc.boss or pc.enemyNPC or colors.bad
+            local c = self:GetAggroColor(frame) or self:IsBoss(frame) and pc.boss or pc.enemyNPC or colors.bad
             r, g, b = c.r, c.g, c.b
         end
     end

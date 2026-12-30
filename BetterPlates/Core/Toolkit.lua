@@ -78,6 +78,9 @@ end
 
 function BP:WipeObject(object)
     if not object then return end
+    -- Runs for every piece of every plate all the time: once wiped, only a piece the client shows again needs work.
+    if object._bpWiped and not object:IsShown() then return end
+    object._bpWiped = true
 
     -- Keep the original texture/text data on Blizzard regions.
     -- Some 3.3.5a nameplate libs still read those paths to identify plates,

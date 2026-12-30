@@ -86,13 +86,13 @@ function NP:Update_HealthColor(frame)
             local c = pc.friendlyPet or pc.friendlyNPC or db.reactions.good
             r, g, b = c.r, c.g, c.b
         elseif frame.UnitReaction == 4 then
-            local c = pc.neutralNPC or db.reactions.neutral
+            local c = self:GetAggroColor(frame) or pc.neutralNPC or db.reactions.neutral
             r, g, b = c.r, c.g, c.b
         elseif frame.UnitReaction and frame.UnitReaction > 4 then
             local c = pc.friendlyNPC or db.reactions.good
             r, g, b = c.r, c.g, c.b
         else
-            local c = self:IsBoss(frame) and pc.boss or pc.enemyNPC or db.reactions.bad
+            local c = self:GetAggroColor(frame) or self:IsBoss(frame) and pc.boss or pc.enemyNPC or db.reactions.bad
             r, g, b = c.r, c.g, c.b
         end
     end
@@ -123,48 +123,7 @@ local function FormatHealthText(format, health, maximum)
     return string.format("%d - %d%%", math.floor(health), percent)
 end
 
--- Eight offset glyphs behind the text; sublevels alone are unreliable on 3.3.5a.
-local TEXT_OUTLINE_DIRECTIONS = {
-    {1, 0}, {-1, 0}, {0, 1}, {0, -1},
-    {.7071, .7071}, {-.7071, .7071}, {.7071, -.7071}, {-.7071, -.7071},
-}
-
-local function ConfigureTextOutline(bar, enabled, thickness, r, g, b, font, size, width)
-    local layers = bar._bpTextOutlineLayers
-    bar._bpTextOutlineActive = enabled and true or nil
-    if not enabled then
-        if layers then for i = 1, #layers do layers[i]:Hide() end end
-        return
-    end
-    if not layers then
-        layers = {}
-        bar._bpTextOutlineLayers = layers
-        for i = 1, #TEXT_OUTLINE_DIRECTIONS do
-            local fs = bar:CreateFontString(nil, "ARTWORK")
-            if fs.SetDrawLayer then fs:SetDrawLayer("ARTWORK", 3) end
-            fs:SetWordWrap(false)
-            fs:SetJustifyH("CENTER")
-            fs:SetJustifyV("MIDDLE")
-            layers[i] = fs
-        end
-    end
-    -- Fade small offsets that would otherwise stack on the same pixel.
-    local alpha = math.min(1, thickness * thickness)
-    for i, direction in ipairs(TEXT_OUTLINE_DIRECTIONS) do
-        local fs = layers[i]
-        BP:FontTemplate(fs, font, size, "")
-        fs:ClearAllPoints()
-        fs:SetPoint("CENTER", bar.Text, "CENTER", thickness * direction[1], thickness * direction[2])
-        fs:SetWidth(width)
-        fs:SetTextColor(r, g, b, alpha)
-        fs:SetShadowColor(0, 0, 0, 0)
-        fs:SetText(bar.Text._bpText or "")
-        fs:Show()
-    end
-end
-
--- Target state is resolved by the existing nameplate identity code. Text and
--- its outline layers must change together, even when HP itself has not changed.
+-- Target state is resolved by the existing nameplate identity code.
 function NP:Update_HealthText(frame, health, maxHealth)
     if not frame or frame.isTotemPlate or not frame.Health then return end
     local bar = frame.Health
@@ -178,12 +137,6 @@ function NP:Update_HealthText(frame, health, maxHealth)
             text:Show()
         else
             text:Hide()
-        end
-        local layers = bar._bpTextOutlineLayers
-        if layers then
-            for i = 1, #layers do
-                if visible and bar._bpTextOutlineActive then layers[i]:Show() else layers[i]:Hide() end
-            end
         end
     end
     if not visible then return end
@@ -199,10 +152,6 @@ function NP:Update_HealthText(frame, health, maxHealth)
         if text._bpText ~= value then
             text:SetText(value)
             text._bpText = value
-            if bar._bpTextOutlineActive then
-                local layers = bar._bpTextOutlineLayers
-                for i = 1, #layers do layers[i]:SetText(value) end
-            end
         end
     end
 end
@@ -354,11 +303,8 @@ function NP:Configure_HealthBar(frame)
     local targetOnly = textEnabled and textDB.visibility == "TARGET" or false
     local tc = textDB and textDB.color
     local tr, tg, tb = tc and tc.r or 1, tc and tc.g or 1, tc and tc.b or 1
-    local outline = textEnabled and textDB.outline
-    local outlineEnabled = outline and outline.enable == true or false
-    local thickness = outlineEnabled and math.max(.1, math.min(1.5, tonumber(outline.thickness) or 1)) or 0
-    local oc = outlineEnabled and outline.color
-    local or_, og, ob = oc and oc.r or 0, oc and oc.g or 0, oc and oc.b or 0
+    -- The outline of the client, like the names have: copies of the text around it were most of what a crowd drew.
+    local outlineEnabled = textEnabled and textDB.outline and textDB.outline.enable == true or false
     local key = (layoutType or frame.UnitType or "") .. "|"
         .. (statusbar or "") .. "|"
         .. tostring(db.width or "") .. "|"
@@ -372,8 +318,7 @@ function NP:Configure_HealthBar(frame)
         .. (textEnabled and (textDB.font or "") or "") .. "|"
         .. tostring(textEnabled and (textDB.fontSize or 10) or "") .. "|"
         .. tostring(tr) .. "|" .. tostring(tg) .. "|" .. tostring(tb)
-        .. "|" .. tostring(outlineEnabled) .. "|" .. tostring(thickness)
-        .. "|" .. tostring(or_) .. "|" .. tostring(og) .. "|" .. tostring(ob)
+        .. "|" .. tostring(outlineEnabled)
 
     if healthBar._bpConfigKey ~= key then
         healthBar:ClearAllPoints()
@@ -398,13 +343,11 @@ function NP:Configure_HealthBar(frame)
             text:SetJustifyV("MIDDLE")
             local font = BP:FetchMedia("font", textDB.font)
             local size = textDB.fontSize or 10
-            BP:FontTemplate(text, font, size, "")
+            BP:FontTemplate(text, font, size, outlineEnabled and "OUTLINE" or "")
             text:SetShadowColor(0, 0, 0, 0)
             text:SetTextColor(tr, tg, tb, 1)
             if text.SetDrawLayer then text:SetDrawLayer("OVERLAY", 7) end
-            ConfigureTextOutline(healthBar, outlineEnabled, thickness, or_, og, ob, font, size, db.width)
         else
-            ConfigureTextOutline(healthBar, false)
             text:Hide()
             text._bpText = nil
         end

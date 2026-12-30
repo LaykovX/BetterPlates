@@ -17,6 +17,7 @@ Core\Slash.lua
 Modules\Nameplates\Elements\HealthBar.lua
 Modules\Nameplates\Minions.lua
 Modules\Nameplates\NameOnly.lua
+Modules\Nameplates\Tank.lua
 Modules\Nameplates\Stacking.lua
 Modules\Nameplates\Elements\Name.lua
 Modules\Nameplates\Elements\Level.lua

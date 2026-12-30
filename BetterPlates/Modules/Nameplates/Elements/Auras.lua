@@ -394,13 +394,14 @@ local function AddAuraRecord(records, pool, frame, unit, db, auraType, index)
     return true
 end
 
-local function ScanAuras(frame, unit, db, records, pool)
+local function ScanAuras(frame, unit, db, records, pool, harmfulOnly)
     RecycleAuraRecords(records, pool)
 
     local index = 1
     while AddAuraRecord(records, pool, frame, unit, db, "HARMFUL", index) do
         index = index + 1
     end
+    if harmfulOnly then return end
 
     index = 1
     while AddAuraRecord(records, pool, frame, unit, db, "HELPFUL", index) do
@@ -1093,7 +1094,7 @@ local ccRecords, ccPool, ccCount = {}, {}, 0
 function NP:FindFriendlyCC(frame)
     local source = self:GetAuraUnit(frame) or self:GetLoggedAuras(frame)
     if not source then return nil end
-    ScanAuras(frame, source, self.db.auras, ccRecords, ccPool)
+    ScanAuras(frame, source, self.db.auras, ccRecords, ccPool, true)   -- a raider has thirty buffs
     local best
     for _, record in ipairs(ccRecords) do
         if record.group == "center" and (not best or SortPriorityAuras(record, best)) then best = record end
@@ -1456,8 +1457,9 @@ function NP:RefreshAurasForUnit(eventUnit)
     if not eventUnit or not UnitExists(eventUnit) then return end
 
     for frame in pairs(self.VisiblePlates) do
-        local unit = self:GetAuraUnit(frame)
-        if unit and UnitExists(unit) and UnitIsUnit(unit, eventUnit) then
+        local own, cast = frame.unit, frame.castbarUnit
+        local unit = (own and UnitIsUnit(own, eventUnit) or cast and UnitIsUnit(cast, eventUnit)) and self:GetAuraUnit(frame)
+        if unit and UnitIsUnit(unit, eventUnit) then
             self:Update_Auras(frame, "UNIT_AURA", eventUnit)
         end
     end
