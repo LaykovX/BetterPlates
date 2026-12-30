@@ -28,6 +28,7 @@ local OVERLAY = [[Interface\TargetingFrame\UI-TargetingFrame-Flash]]
 NP.CreatedPlates = NP.CreatedPlates or {}
 NP.VisiblePlates = NP.VisiblePlates or {}
 NP.GUIDList = NP.GUIDList or {}
+NP.GUIDByName = NP.GUIDByName or {}   -- the same list by type and name: it grows all session, too long to walk
 NP.ENEMY_PLAYER = NP.ENEMY_PLAYER or {}
 NP.FRIENDLY_PLAYER = NP.FRIENDLY_PLAYER or {}
 NP.ENEMY_NPC = NP.ENEMY_NPC or {}
@@ -80,7 +81,7 @@ local function ValidClass(value)
 end
 
 local function SetAlphaIfChanged(object, alpha)
-    if object and object.SetAlpha and (not object.GetAlpha or object:GetAlpha() ~= alpha) then
+    if object and object:GetAlpha() ~= alpha then
         object:SetAlpha(alpha)
     end
 end
@@ -226,11 +227,17 @@ function NP:GetClassFromHealthBarColor(frame, strictRGB)
     end
 end
 
+local cleanNames = {}   -- asked for every plate all the time, with the same few names
+
 local function CleanName(name)
     if not name then return nil end
-    name = string.gsub(name, "%s*%*?$", "")
-    name = string.gsub(name, "%s%-%s.*$", "")
-    return name
+    local clean = cleanNames[name]
+    if not clean then
+        clean = string.gsub(name, "%s*%*?$", "")
+        clean = string.gsub(clean, "%s%-%s.*$", "")
+        cleanNames[name] = clean
+    end
+    return clean
 end
 
 function NP:RefreshNativePlateName(frame)
@@ -249,6 +256,7 @@ function NP:RefreshNativePlateName(frame)
     -- on the frame is now suspect and has to be rebuilt from the new name.
     frame.UnitName = latestName
     frame._bpPetUnitType = nil
+    self:ForgetMob(frame)
     frame.unit = nil
     frame.castbarUnit = nil
     frame.isGroupUnit = nil
@@ -1265,12 +1273,8 @@ end
 
 
 function NP:GetGUIDByName(name, unitType)
-    if not name then return nil end
-    for guid, info in pairs(self.GUIDList) do
-        if info.name == name and info.unitType == unitType then
-            return guid
-        end
-    end
+    local byName = self.GUIDByName[unitType]
+    return name and byName and byName[name]
 end
 
 function NP:GetUnitClassByGUID(frame, guid)
@@ -1594,6 +1598,7 @@ function NP:OnShow(isConfig, dontHideHighlight)
     NP.VisiblePlates[frame] = true
 
     frame.UnitName = CleanName(frame.oldName and frame.oldName:GetText()) or UNKNOWN
+    frame._bpSeenAlpha = nil   -- another unit: its fade is decided again
     NP:ClearResolvedClass(frame, true)
 
     local reaction, unitType = NP:GetPlateIdentity(frame)
@@ -1681,6 +1686,7 @@ function NP:OnHide()
     if not frame then return end
 
     NP.VisiblePlates[frame] = nil
+    NP:ForgetMob(frame)
     NP:ResetTargetOpacity(frame)
     NP:ResetStacking(frame)
     if NP.HideAbsorption then NP:HideAbsorption(frame) end
@@ -1778,7 +1784,7 @@ function NP:HideNativePlateParts(frame, force)
         return
     end
 
-    self:BumpPerf("hideNativeParts")
+    if self.Perf.enabled then self:BumpPerf("hideNativeParts") end
     frame._bpNativeHidden = true
     frame._bpNextNativeHide = now + NATIVE_HIDE_INTERVAL
 
@@ -1794,8 +1800,8 @@ function NP:HideNativePlateParts(frame, force)
     BP:WipeObject(frame.oldCastBarBorder)
     BP:WipeObject(frame.oldBorder)
     BP:WipeObject(frame.oldHighlight)
-    if frame.BossIcon then frame.BossIcon:SetAlpha(0) end
-    if frame.EliteIcon then frame.EliteIcon:SetAlpha(0) end
+    SetAlphaIfChanged(frame.BossIcon, 0)
+    SetAlphaIfChanged(frame.EliteIcon, 0)
 end
 
 function NP:IsUnitPlate(frame, unit)
@@ -1926,14 +1932,16 @@ function NP:SetMouseoverFrame(frame)
     -- Mouseover is physical-frame-selected first, token-resolved second.
     -- Friendly open-world mouseover must not use name-only promotion, because
     -- fast sweeps across clustered friendly plates can leak identity nearby.
-    local physicalFriendlyMouseover = self:IsFriendlyPlayerPhysicalMouseoverPlate(frame, "mouseover")
-    local physicalPetMouseover = self:IsPetPhysicalMouseoverPlate(frame, "mouseover")
-    local physicalNeutralNPCMouseover = self:IsNeutralNPCPhysicalMouseoverPlate(frame, "mouseover")
+    local exists = UnitExists("mouseover")
+    local physicalFriendlyMouseover = exists and self:IsFriendlyPlayerPhysicalMouseoverPlate(frame, "mouseover")
+    local physicalPetMouseover = exists and self:IsPetPhysicalMouseoverPlate(frame, "mouseover")
+    local physicalNeutralNPCMouseover = exists and self:IsNeutralNPCPhysicalMouseoverPlate(frame, "mouseover")
     frame._bpNeutralNPCMouseoverProof = physicalNeutralNPCMouseover or nil
+    if physicalNeutralNPCMouseover then self:BindMob(frame, "mouseover") end   -- hostile ones too
 
-    local mouseoverType = UnitExists("mouseover") and self:GetUnitTypeFromUnit("mouseover") or nil
+    local mouseoverType = exists and self:GetUnitTypeFromUnit("mouseover") or nil
     local strictMouseover = false
-    if mouseoverType ~= "FRIENDLY_PLAYER" and not IsPetUnitType(mouseoverType) then
+    if exists and mouseoverType ~= "FRIENDLY_PLAYER" and not IsPetUnitType(mouseoverType) then
         -- Other unit types retain their token check. Players and pets require physical hover proof.
         strictMouseover = self:IsStrictUnitPlate(frame, "mouseover")
     end
@@ -2005,7 +2013,7 @@ function NP:UpdateVisiblePlate(frame)
     end
     if frame._bpFiltered then self:HideNativePlateParts(frame) end   -- the client keeps showing its own
     if not frame:IsShown() then return end
-    self:BumpPerf("visibleUpdates")
+    if self.Perf.enabled then self:BumpPerf("visibleUpdates") end
 
     local parent = frame:GetParent()
     if parent and parent.GetAlpha then
@@ -2023,17 +2031,26 @@ function NP:UpdateVisiblePlate(frame)
     self:Update_CastBar(frame, nil, frame.unit or frame.castbarUnit)
     self:UpdateAggro(frame)
     -- Without a target there is nothing to fade; the change of target and the heavy pass do the rest.
-    if hasTarget or frame._bpTargetOpacity then self:Update_Highlight(frame, hasTarget, frame.parentAlpha) end
+    -- With one, only a plate whose alpha, target or fade changed is looked at before its heavy pass.
+    if hasTarget then
+        if frame._bpSeenAlpha ~= frame.parentAlpha or frame._bpSeenTarget ~= frame.isTarget
+            or frame._bpSeenFade ~= frame._bpTargetOpacity or now >= (frame._bpNextHeavyUpdate or 0) then
+            self:Update_Highlight(frame, hasTarget, frame.parentAlpha)
+            frame._bpSeenAlpha, frame._bpSeenTarget, frame._bpSeenFade = frame.parentAlpha, frame.isTarget, frame._bpTargetOpacity
+        end
+    elseif frame._bpTargetOpacity then
+        self:Update_Highlight(frame, hasTarget, frame.parentAlpha)
+    end
 
     -- Heavy semantic/layout work is fixed-interval per plate, not FPS-bound.
     if frame._bpNextHeavyUpdate and now < frame._bpNextHeavyUpdate then
-        self:BumpPerf("lightVisibleSkips")
+        if self.Perf.enabled then self:BumpPerf("lightVisibleSkips") end
         return
     end
 
     frame._bpHeavySince = frame._bpHeavySince or now
     if heavyUpdatesThisFrame >= HEAVY_UPDATES_PER_FRAME and now - frame._bpHeavySince < HEAVY_MAX_WAIT then
-        self:BumpPerf("heavyBudgetSkips")
+        if self.Perf.enabled then self:BumpPerf("heavyBudgetSkips") end
         local defer = frame.plateID and ((frame.plateID % 7) * 0.002) or 0
         frame._bpNextHeavyUpdate = now + 0.01 + defer
         return
@@ -2041,7 +2058,7 @@ function NP:UpdateVisiblePlate(frame)
 
     frame._bpHeavySince = nil
     heavyUpdatesThisFrame = heavyUpdatesThisFrame + 1
-    self:BumpPerf("heavyVisibleUpdates")
+    if self.Perf.enabled then self:BumpPerf("heavyVisibleUpdates") end
     local stagger = frame.plateID and ((frame.plateID % 17) * 0.003) or 0
     frame._bpNextHeavyUpdate = now + HEAVY_UPDATE_INTERVAL + stagger
 
@@ -2245,7 +2262,7 @@ end
 function NP:ScanWorldFrame(force)
     if not self.Initialized then return end
     -- Check the count every frame so newly visible stock plates can be claimed promptly.
-    self:BumpPerf("scanCalls")
+    if self.Perf.enabled then self:BumpPerf("scanCalls") end
 
     local numChildren = WorldFrame:GetNumChildren()
     if force then lastChildren = 0 end
@@ -2313,6 +2330,7 @@ function NP:OnUpdate(elapsed)
         visible = visible + 1
         NP:UpdateVisiblePlate(frame)
     end
+    NP:IdentifyTarget()
     NP:UpdateStacking(elapsed)
     if NP.Perf and NP.Perf.enabled then
         NP.Perf.visible = visible
@@ -2330,9 +2348,13 @@ function NP:CacheUnitGUID(unit)
             if not info then
                 info = {}
                 self.GUIDList[guid] = info
+            elseif (info.name ~= name or info.unitType ~= unitType) and self.GUIDByName[info.unitType][info.name] == guid then
+                self.GUIDByName[info.unitType][info.name] = nil
             end
             info.name = name
             info.unitType = unitType
+            self.GUIDByName[unitType] = self.GUIDByName[unitType] or {}
+            self.GUIDByName[unitType][name] = guid
         end
     end
 end
@@ -2502,9 +2524,9 @@ function NP:CacheGroupUnits()
     self:UpdateNameOnly()
     ClearTable(self.FRIENDLY_PLAYER)
     if GetNumRaidMembers() > 0 then
-        for i = 1, 40 do CacheUnitName(self.FRIENDLY_PLAYER, "raid" .. i) end
+        for i = 1, GetNumRaidMembers() do CacheUnitName(self.FRIENDLY_PLAYER, "raid" .. i) end
     elseif GetNumPartyMembers() > 0 then
-        for i = 1, 4 do CacheUnitName(self.FRIENDLY_PLAYER, "party" .. i) end
+        for i = 1, GetNumPartyMembers() do CacheUnitName(self.FRIENDLY_PLAYER, "party" .. i) end
     end
 end
 
@@ -2519,9 +2541,9 @@ function NP:CacheGroupPetUnits()
         for i = 1, 5 do CacheUnitName(self.ENEMY_PET, "arenapet" .. i); self:LearnPetKind("arenapet" .. i) end
     end
     if GetNumRaidMembers() > 0 then
-        for i = 1, 40 do CacheUnitName(self.FRIENDLY_PET, "raidpet" .. i); self:LearnPetKind("raidpet" .. i) end
+        for i = 1, GetNumRaidMembers() do CacheUnitName(self.FRIENDLY_PET, "raidpet" .. i); self:LearnPetKind("raidpet" .. i) end
     elseif GetNumPartyMembers() > 0 then
-        for i = 1, 4 do CacheUnitName(self.FRIENDLY_PET, "partypet" .. i); self:LearnPetKind("partypet" .. i) end
+        for i = 1, GetNumPartyMembers() do CacheUnitName(self.FRIENDLY_PET, "partypet" .. i); self:LearnPetKind("partypet" .. i) end
     end
 end
 
@@ -2540,6 +2562,8 @@ function NP:PLAYER_ENTERING_WORLD()
     hasTarget = UnitExists("target") == 1
     -- Name and GUID hints belong to the world where the native plates were observed.
     ClearTable(self.GUIDList)
+    ClearTable(self.GUIDByName)
+    ClearTable(cleanNames)
     ClearTable(self.ClassCache)
     ClearTable(self.PetNameToType)
     ClearTable(self.PetGUIDToType)
@@ -2585,14 +2609,14 @@ local coreEvents = {
 }
 
 local function ConfigureAuraEvents(self)
-    local pets = self:ArePetAurasOn()
-    if self.db.auras.enable ~= false or self.db.friendlyAuras.enable ~= false or self.db.friendlyAuras.cc.enable or pets then
+    local others = self:AreNPCOrPetAurasOn()
+    if self.db.auras.enable ~= false or self.db.friendlyAuras.enable ~= false or self.db.friendlyAuras.cc.enable or others then
         self.Driver:RegisterEvent("UNIT_AURA")
     else
         self.Driver:UnregisterEvent("UNIT_AURA")
         self.AuraDirtyUnits, self.AuraDirtyOrder = nil, nil
     end
-    if self.db.auras.enable == false and not pets then
+    if self.db.auras.enable == false and not others then
         self.AuraLockouts, self.AuraLockoutsByName = nil, nil
     end
 end

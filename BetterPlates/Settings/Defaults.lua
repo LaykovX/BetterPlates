@@ -19,6 +19,12 @@ BP.Defaults = {
             },
         },
         auras = {
+            npcPlaces = {
+                bottom = { enable = true, xOffset = 0, yOffset = 24, size = 19 },
+                center = { enable = true, xOffset = 0, yOffset = 55, size = 30 },
+                left = { enable = true, xOffset = -5, yOffset = 0, size = 20 },
+                right = { enable = true, xOffset = 4, yOffset = 0, size = 20 },
+            },
             petPlaces = {
                 bottom = { enable = false, xOffset = 0, yOffset = 13, size = 19 },
                 center = { enable = true, xOffset = 0, yOffset = 17, size = 30 },

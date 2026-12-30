@@ -34,7 +34,6 @@ function NP:Update_Level(frame)
     -- Positive Y moves up, negative Y moves down.
     local y = (db.yOffset or 0) + 2
 
-    level:SetJustifyH(justify)
     local relPoint = "TOP" .. (point == "BOTTOMLEFT" and "LEFT" or point == "BOTTOMRIGHT" and "RIGHT" or "")
     local x = db.xOffset or 0
     if level._bpLayoutPoint ~= point
@@ -42,6 +41,7 @@ function NP:Update_Level(frame)
         or level._bpLayoutRelPoint ~= relPoint
         or level._bpLayoutX ~= x
         or level._bpLayoutY ~= y then
+        level:SetJustifyH(justify)
         level:ClearAllPoints()
         level:SetPoint(point, parent or frame, relPoint, x, y)
         level._bpLayoutPoint = point

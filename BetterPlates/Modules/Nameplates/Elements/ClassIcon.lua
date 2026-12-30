@@ -86,12 +86,12 @@ local function ClassIconAllowed(frame)
 end
 
 function NP:HideClassIconOutline(icon)
-    if not icon then return end
+    if not icon or icon._bpOutlineEnabled == false then return end   -- hidden already
     if icon.OutlineTop then icon.OutlineTop:Hide() end
     if icon.OutlineBottom then icon.OutlineBottom:Hide() end
     if icon.OutlineLeft then icon.OutlineLeft:Hide() end
     if icon.OutlineRight then icon.OutlineRight:Hide() end
-    icon._bpOutlineEnabled = nil
+    icon._bpOutlineEnabled = false
 end
 
 local function HideClassIconOutline(icon)
@@ -99,7 +99,8 @@ local function HideClassIconOutline(icon)
 end
 
 local function SetClassIconFrameBorder(icon, shown)
-    if not icon then return end
+    if not icon or icon._bpBorderShown == shown then return end
+    icon._bpBorderShown = shown
     local method = shown and "Show" or "Hide"
     if icon.backdrop then icon.backdrop[method](icon.backdrop) end
     if icon.bordertop then icon.bordertop[method](icon.bordertop) end
@@ -166,11 +167,6 @@ local function ApplyClassIconOutline(icon, classDB, family)
     local c = outline.color or {r = 0, g = 0, b = 0}
     local r, g, b = c.r or 0, c.g or 0, c.b or 0
 
-    if icon.OutlineTop.SetDrawLayer then icon.OutlineTop:SetDrawLayer("OVERLAY", 7) end
-    if icon.OutlineBottom.SetDrawLayer then icon.OutlineBottom:SetDrawLayer("OVERLAY", 7) end
-    if icon.OutlineLeft.SetDrawLayer then icon.OutlineLeft:SetDrawLayer("OVERLAY", 7) end
-    if icon.OutlineRight.SetDrawLayer then icon.OutlineRight:SetDrawLayer("OVERLAY", 7) end
-
     local growth = outline.growth or "IN"
     local outward = growth == "OUT"
     if icon._bpOutlineEnabled
@@ -181,6 +177,10 @@ local function ApplyClassIconOutline(icon, classDB, family)
         and icon._bpOutlineGrowth == growth then
         return
     end
+    if icon.OutlineTop.SetDrawLayer then icon.OutlineTop:SetDrawLayer("OVERLAY", 7) end
+    if icon.OutlineBottom.SetDrawLayer then icon.OutlineBottom:SetDrawLayer("OVERLAY", 7) end
+    if icon.OutlineLeft.SetDrawLayer then icon.OutlineLeft:SetDrawLayer("OVERLAY", 7) end
+    if icon.OutlineRight.SetDrawLayer then icon.OutlineRight:SetDrawLayer("OVERLAY", 7) end
     icon._bpOutlineEnabled = true
     icon._bpOutlineT = t
     icon._bpOutlineR = r
@@ -321,13 +321,12 @@ function NP:Update_ClassIcon(frame)
     if frame and frame.isTotemPlate then return end
     if not frame or not frame.ClassIcon then return end
 
-    self:Configure_ClassIcon(frame)
-
     local petIcon = self:GetPetIcon(frame)
     if not petIcon and not ClassIconAllowed(frame) then
         self:ClearClassIcon(frame)
         return
     end
+    self:Configure_ClassIcon(frame)
 
     local db = self.db.icons or {}
     local classDB = db.classIcons or {}

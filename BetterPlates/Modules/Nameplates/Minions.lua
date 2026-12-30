@@ -114,7 +114,7 @@ end
 function NP:GetMinion(frame)
     local name = frame and frame.UnitName
     if not name then return nil end
-    if self:IsMirrorImage(frame) then return "MIRROR_IMAGE" end
+    if mirrorOwners[name] and self:IsMirrorImage(frame) then return "MIRROR_IMAGE" end
     if not IsPlayerType(frame.UnitType) then return byName[name] end
 end
 
@@ -123,8 +123,8 @@ local IS_PET = 0x1000 + 0x100   -- TYPE_PET, CONTROL_PLAYER
 local IS_PLAYER = 0x400
 
 function NP:LearnFromLog(eventType, sourceName, sourceFlags, destName, spellName, destFlags)
-    if sourceName and band(sourceFlags or 0, IS_PLAYER) ~= 0 then self.PlayerNames[string.match(sourceName, "^[^-]+")] = true end
-    if destName and band(destFlags or 0, IS_PLAYER) ~= 0 then self.PlayerNames[string.match(destName, "^[^-]+")] = true end
+    if sourceName and not self.PlayerNames[sourceName] and band(sourceFlags or 0, IS_PLAYER) ~= 0 then self.PlayerNames[string.match(sourceName, "^[^-]+")] = true end
+    if destName and not self.PlayerNames[destName] and band(destFlags or 0, IS_PLAYER) ~= 0 then self.PlayerNames[string.match(destName, "^[^-]+")] = true end
     if eventType == "SPELL_SUMMON" or eventType == "SPELL_CAST_SUCCESS" then
         local key = spellName and bySpell[spellName]
         if key == "MIRROR_IMAGE" and sourceName then

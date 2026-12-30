@@ -21,6 +21,14 @@ local function SplitAuraSwitches(auras)
     if auras.enable == false then auras.units.enemyPet.enable = false end
 end
 
+-- The NPCs used the switches, places and sizes of the enemy players.
+local function SplitNPCAuras(auras)
+    for key, place in pairs(auras.npcPlaces) do
+        for field in pairs(place) do place[field] = auras.priority[key][field] end
+    end
+    if auras.enable == false then auras.units.npcTarget.enable = false end
+end
+
 function BP:InitializeDatabase()
     if type(BetterPlatesDB) ~= "table" then BetterPlatesDB = {} end
     local saved = BetterPlatesDB.profile
@@ -28,6 +36,7 @@ function BP:InitializeDatabase()
     local older = saved
     local oneList = saved and saved.allyPetShown == nil
     saved = saved and saved.auras
+    local sharedNPCs = type(saved) == "table" and saved.npcPlaces == nil
     -- The pets used the switches, places and sizes of the enemies: what they have not got of their own starts from there.
     local shared = {}
     local hadSwitches = type(saved) == "table" and type(saved.petPlaces) == "table" and type(saved.petPlaces.center) == "table"
@@ -48,6 +57,7 @@ function BP:InitializeDatabase()
     for _, at in ipairs(shared) do auras.petPlaces[at[1]][at[2]] = auras.priority[at[1]][at[2]] end
     -- "Show on enemies" switched the pets too, before their groups had switches.
     if type(saved) == "table" and saved.enable == false and not hadSwitches then auras.units.enemyPet.enable = false end
+    if sharedNPCs then SplitNPCAuras(auras) end
     if oneList then SplitPetLists(self.db.nameplates) end
     self:UpgradeProfile(self.db.nameplates)
     if self.CompileAuraRules then self:CompileAuraRules() end
@@ -84,7 +94,8 @@ local floor = math.floor
 -- A change of the defaults needs a new prefix, and the old values for the texts already out there.
 -- BPP2 had one list of pets for both sides, and one set of switches for the auras of enemies and pets.
 -- BPP3 had the second defaults, like both before it.
-local PREFIX, SECOND_PREFIX, SHARED_PREFIX, FIRST_PREFIX = "BPP4:", "BPP3:", "BPP2:", "BPP1:"
+-- BPP4 had one set of switches and places for the auras of enemy players and NPCs, like all before it.
+local PREFIX, NPC_PREFIX, SECOND_PREFIX, SHARED_PREFIX, FIRST_PREFIX = "BPP5:", "BPP4:", "BPP3:", "BPP2:", "BPP1:"
 
 local function Write(v, out)
     local kind = type(v)
@@ -207,15 +218,16 @@ end
 function BP:ReadProfile(text)
     text = string.gsub(text or "", "%s", "")
     local prefix = text:sub(1, #PREFIX)
-    if prefix ~= PREFIX and prefix ~= SECOND_PREFIX and prefix ~= SHARED_PREFIX and prefix ~= FIRST_PREFIX then return nil end
+    if prefix ~= PREFIX and prefix ~= NPC_PREFIX and prefix ~= SECOND_PREFIX and prefix ~= SHARED_PREFIX and prefix ~= FIRST_PREFIX then return nil end
     local ok, profile = pcall(function()
         local raw = Decode(text:sub(#PREFIX + 1))
         local data, stop = Read(raw, 1, 0)
         if type(data) ~= "table" or stop ~= #raw + 1 then error("profile") end
         DropWrongTypes(data, self.Defaults.nameplates)
         if prefix == FIRST_PREFIX then data = self:MergeDefaults(self.FirstDefaults, data) end
-        if prefix ~= PREFIX then data = self:MergeDefaults(self.SecondDefaults, data) end
+        if prefix ~= PREFIX and prefix ~= NPC_PREFIX then data = self:MergeDefaults(self.SecondDefaults, data) end
         data = self:MergeDefaults(self.Defaults.nameplates, data)
+        if prefix ~= PREFIX then SplitNPCAuras(data.auras) end
         if prefix == SHARED_PREFIX or prefix == FIRST_PREFIX then
             SplitPetLists(data)
             SplitAuraSwitches(data.auras)

@@ -29,6 +29,13 @@ local PROTECTED_CAST_AURAS = {
 local AURA_MASTERY = 31821
 local CONCENTRATION_AURA = 19746
 
+-- A cast writes its texts on every frame; the client lays a text out again even when it is the same.
+local function SetText(region, text)
+    if region._bpText == text then return end
+    region._bpText = text
+    region:SetText(text)
+end
+
 local function ResetCast(castBar)
     castBar.casting = nil
     castBar.channeling = nil
@@ -44,7 +51,7 @@ local function ResetCast(castBar)
     castBar.delay = 0
     if castBar.StateText then
         -- Totem-only plates may never configure their unused castbar.
-        if castBar.StateText._bpFontKey then castBar.StateText:SetText("") end
+        if castBar.StateText._bpFontKey then SetText(castBar.StateText, "") end
         castBar.StateText:Hide()
     end
 end
@@ -69,9 +76,9 @@ local function HideNativeCastBarParts(frame)
 end
 
 -- A bar already at rest is left alone: writing its texts again on every frame is what costs in a crowd.
-local function RestCastBar(frame, castBar)
+local function RestCastBar(frame, castBar, hidden)
     if frame.oldCastBar and frame.oldCastBar:IsShown() then HideNativeCastBarParts(frame) end
-    if castBar:IsShown() or castBar.casting or castBar.channeling or (castBar.holdTime or 0) > 0 then
+    if not hidden and castBar:IsShown() or castBar.casting or castBar.channeling or (castBar.holdTime or 0) > 0 then
         ResetCast(castBar)
         castBar:Hide()
     end
@@ -186,6 +193,7 @@ local function GetCastBarDBForFrame(rootDB, frame)
 end
 
 local function SetCastBarIconTexture(icon, texture)
+    if texture and icon._bpCastIconTexture == texture then return end
     icon.texture:SetTexture(texture)
     icon._bpCastIconTexture = texture
     if icon._bpRoundedIcon then
@@ -218,7 +226,7 @@ function NP:Update_CastBarOnUpdate(elapsed)
                 self:Hide()
                 return
             end
-            self.Time:SetText(FormatTime((self.max or 0) - (self.value or 0)))
+            SetText(self.Time, FormatTime((self.max or 0) - (self.value or 0)))
         else
             self.value = (self.value or 0) - elapsed
             if self.value <= 0 then
@@ -226,7 +234,7 @@ function NP:Update_CastBarOnUpdate(elapsed)
                 self:Hide()
                 return
             end
-            self.Time:SetText(FormatTime(self.value))
+            SetText(self.Time, FormatTime(self.value))
         end
 
         self:SetValue(self.value or 0)
@@ -318,21 +326,21 @@ function NP:BeginCastHold(castBar, state, db)
     castBar.Spark:Hide()
 
     if db.showStateText ~= false and castBar.StateText then
-        castBar.StateText:SetText(state == "INTERRUPTED" and "Interrupted" or "Canceled!")
+        SetText(castBar.StateText, state == "INTERRUPTED" and "Interrupted" or "Canceled!")
         castBar.StateText:Show()
     elseif castBar.StateText then
-        castBar.StateText:SetText("")
+        SetText(castBar.StateText, "")
         castBar.StateText:Hide()
     end
 
     if db.hideSpellName then
-        castBar.Name:SetText("")
+        SetText(castBar.Name, "")
         castBar.Name:Hide()
     else
-        castBar.Name:SetText("")
+        SetText(castBar.Name, "")
     end
 
-    castBar.Time:SetText("")
+    SetText(castBar.Time, "")
 
     if state == "INTERRUPTED" and castBar.Icon then
         castBar.Icon:Hide()
@@ -438,7 +446,7 @@ function NP:COMBAT_LOG_EVENT_UNFILTERED(event, ...)
 
     if guidKey then self.CastInterrupts[guidKey] = info end
     if nameKey then self.CastInterruptsByName[nameKey] = info end
-    if self.db.auras.enable ~= false or self:ArePetAurasOn() then
+    if self.db.auras.enable ~= false or self:AreNPCOrPetAurasOn() then
         self:RegisterInterruptLockout(destGUID, destName, spellID, spellName)
     end
 
@@ -472,7 +480,7 @@ function NP:Update_CastBar(frame, event, unit)
     -- Most plates of a crowd: nobody to ask, no cast of a pet in the log, nothing on screen.
     if not unit and not frame.unit and not frame.castbarUnit and not next(petCasts) and not castBar:IsShown() then
         castBar.loggedCast = nil
-        RestCastBar(frame, castBar)
+        RestCastBar(frame, castBar, true)
         return
     end
 
@@ -550,7 +558,13 @@ function NP:Update_CastBar(frame, event, unit)
     castBar.casting = not channeling
     castBar.channeling = channeling
     castBar.notInterruptible = notInterruptible
-    castBar.protectedCast = HasProtectedCastAura(unit)
+    -- Up to forty buffs to read: for a new cast at once, for the same one ten times a second.
+    local now = GetTime()
+    if castBar.protectedFor ~= startTime or now >= castBar.nextProtected then
+        castBar.protectedFor, castBar.nextProtected = startTime, now + 0.1
+        castBar.protectedAura = HasProtectedCastAura(unit)
+    end
+    castBar.protectedCast = castBar.protectedAura
     castBar.interrupted = nil
     castBar.holdState = nil
     castBar.holdTime = 0
@@ -569,22 +583,22 @@ function NP:Update_CastBar(frame, event, unit)
     castBar:SetValue(castBar.value)
 
     if db.showStateText ~= false and castBar.protectedCast and castBar.StateText then
-        castBar.StateText:SetText("DO NOT KICK")
+        SetText(castBar.StateText, "DO NOT KICK")
         castBar.StateText:Show()
     elseif castBar.StateText then
-        castBar.StateText:SetText("")
+        SetText(castBar.StateText, "")
         castBar.StateText:Hide()
     end
 
     if db.hideSpellName then
-        castBar.Name:SetText("")
+        SetText(castBar.Name, "")
         castBar.Name:Hide()
     else
-        castBar.Name:SetText(name)
+        SetText(castBar.Name, name)
         castBar.Name:Show()
     end
 
-    castBar.Time:SetText(FormatTime(channeling and castBar.value or (castBar.max - castBar.value)))
+    SetText(castBar.Time, FormatTime(channeling and castBar.value or (castBar.max - castBar.value)))
 
     if texture then
         SetCastBarIconTexture(castBar.Icon, texture)
@@ -658,19 +672,19 @@ local function BeginTestCast(self, frame, keepTimer)
     castBar:SetValue(0)
 
     if castBar.StateText then
-        castBar.StateText:SetText("")
+        SetText(castBar.StateText, "")
         castBar.StateText:Hide()
     end
 
     if db.hideSpellName then
-        castBar.Name:SetText("")
+        SetText(castBar.Name, "")
         castBar.Name:Hide()
     else
-        castBar.Name:SetText(CASTBAR_TEST_SPELL)
+        SetText(castBar.Name, CASTBAR_TEST_SPELL)
         castBar.Name:Show()
     end
 
-    castBar.Time:SetText(FormatTime(CASTBAR_TEST_CAST_TIME))
+    SetText(castBar.Time, FormatTime(CASTBAR_TEST_CAST_TIME))
 
     if castBar.Icon and castBar.Icon.texture then
         SetCastBarIconTexture(castBar.Icon, CASTBAR_TEST_ICON)
@@ -730,7 +744,7 @@ function NP:UpdateCastBarTestBar(castBar, elapsed)
         castBar.casting = nil
         castBar.value = 0
         castBar:SetValue(0)
-        castBar.Time:SetText(FormatTime(CASTBAR_TEST_CAST_TIME))
+        SetText(castBar.Time, FormatTime(CASTBAR_TEST_CAST_TIME))
         if castBar.Spark then castBar.Spark:Hide() end
         castBar._bpCastBarTestPause = CASTBAR_TEST_PAUSE
         castBar:Show()
@@ -739,18 +753,18 @@ function NP:UpdateCastBarTestBar(castBar, elapsed)
 
     castBar:SetMinMaxValues(0, castBar.max or CASTBAR_TEST_CAST_TIME)
     castBar:SetValue(castBar.value or 0)
-    castBar.Time:SetText(FormatTime((castBar.max or CASTBAR_TEST_CAST_TIME) - (castBar.value or 0)))
+    SetText(castBar.Time, FormatTime((castBar.max or CASTBAR_TEST_CAST_TIME) - (castBar.value or 0)))
 
     if db.hideSpellName then
-        castBar.Name:SetText("")
+        SetText(castBar.Name, "")
         castBar.Name:Hide()
     else
-        castBar.Name:SetText(CASTBAR_TEST_SPELL)
+        SetText(castBar.Name, CASTBAR_TEST_SPELL)
         castBar.Name:Show()
     end
 
     if castBar.StateText then
-        castBar.StateText:SetText("")
+        SetText(castBar.StateText, "")
         castBar.StateText:Hide()
     end
 

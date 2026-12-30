@@ -92,12 +92,16 @@ local function GetUnitDB(db, unitType)
 end
 
 -- Friendly players have a row of chosen spells. Friendly pets show the groups of the enemies (crowd control,
--- interrupts, defensives, your own). The pets and summons of each side have a switch of their own that needs
--- neither of the two main ones.
+-- interrupts, defensives, your own). The NPCs, and the pets and summons of each side, have a switch of their own
+-- that needs neither of the two main ones.
 local function GetAuraSettings(settings, unitType, isMinion)
     local friendly = unitType == "FRIENDLY_PET" or isMinion and unitType == "FRIENDLY_NPC"
     if friendly or isMinion or unitType == "ENEMY_PET" then
         local unitDB = friendly and settings.friendlyAuras.units.friendlyPet or settings.auras.units.enemyPet
+        return settings.auras, unitDB, unitDB.enable ~= false
+    end
+    if IsNPCUnitType(unitType) then
+        local unitDB = settings.auras.units.npcTarget
         return settings.auras, unitDB, unitDB.enable ~= false
     end
     local db = unitType == "FRIENDLY_PLAYER" and settings.friendlyAuras or settings.auras
@@ -105,8 +109,8 @@ local function GetAuraSettings(settings, unitType, isMinion)
     return db, unitDB, db.enable ~= false and unitDB ~= nil and unitDB.enable ~= false
 end
 
-function NP:ArePetAurasOn()
-    return self.db.auras.units.enemyPet.enable ~= false or self.db.friendlyAuras.units.friendlyPet.enable ~= false
+function NP:AreNPCOrPetAurasOn()
+    return self.db.auras.units.npcTarget.enable ~= false or self.db.auras.units.enemyPet.enable ~= false or self.db.friendlyAuras.units.friendlyPet.enable ~= false
 end
 
 local function IsFriendlyAuraWhitelisted(db, name, spellID)
@@ -181,8 +185,8 @@ end
 -- The log tells the start and the end of an aura, not how long it lasts: that is learned from every unit that can
 -- be asked, and these are the ones known beforehand, on players.
 -- shortcut: diminishing returns are not counted, so a second crowd control may show too much time until the log
--- ends it, and a mob takes the auras of another of its name while only one of them is in sight; needs a client
--- that names the unit of a plate.
+-- ends it, and a mob nobody has targeted takes the auras of another of its name while only one of them is in sight;
+-- needs a client that names the unit of a plate.
 local PLAYER_DURATIONS = {}
 for seconds, ids in pairs({
     [3] = {30283, 30413, 30414, 47846, 47847, 6789, 17925, 17926, 27223, 47859, 47860, 1330, 47481, 24394, 34490, 64044, 853},
@@ -243,9 +247,17 @@ local function PruneLogged(guid, now)
     return changed
 end
 
-function NP:RefreshLoggedPlates(name)
+local mobPlates = {}   -- the plate of each GUID already told apart, see BindMob
+
+-- A mob told apart changes its own plate only; the plates of the others do not depend on it.
+function NP:RefreshLoggedPlates(name, guid)
+    local own = guid and mobPlates[guid]
+    if own then
+        if not self:GetAuraUnit(own) then self:Update_Auras(own, "log") end
+        return
+    end
     for frame in pairs(self.VisiblePlates) do
-        if frame.UnitName == name and not self:GetAuraUnit(frame) then self:Update_Auras(frame, "log") end
+        if frame.UnitName == name and not frame._bpMobGUID and not self:GetAuraUnit(frame) then self:Update_Auras(frame, "log") end
     end
 end
 
@@ -255,13 +267,13 @@ function NP:LogAura(eventType, sourceGUID, destGUID, destName, destFlags, spellI
     if now >= nextLogPrune then
         nextLogPrune = now + 10
         for guid, entry in pairs(logged) do
-            if PruneLogged(guid, now) then self:RefreshLoggedPlates(entry.name) end
+            if PruneLogged(guid, now) then self:RefreshLoggedPlates(entry.name, guid) end
         end
     end
 
     local entry = logged[destGUID]
     if eventType == "UNIT_DIED" or eventType == "UNIT_DESTROYED" then
-        if entry then ForgetLogged(destGUID); self:RefreshLoggedPlates(entry.name) end
+        if entry then ForgetLogged(destGUID); self:RefreshLoggedPlates(entry.name, destGUID) end
         return
     end
     local lockout = eventType == "SPELL_INTERRUPT" and INTERRUPT_LOCKOUT_DURATIONS[spellID] or nil
@@ -279,7 +291,7 @@ function NP:LogAura(eventType, sourceGUID, destGUID, destName, destFlags, spellI
         if not at then return end
         table.remove(entry.list, at)
         if #entry.list == 0 then ForgetLogged(destGUID) end
-        self:RefreshLoggedPlates(entry.name)
+        self:RefreshLoggedPlates(entry.name, destGUID)
         return
     end
     if fewer and not at then return end
@@ -311,13 +323,69 @@ function NP:LogAura(eventType, sourceGUID, destGUID, destName, destFlags, spellI
         aura.stop = now + (not seconds and UNKNOWN_TIME or seconds == 0 and 3600 or seconds)
         aura.expiration = seconds and seconds > 0 and aura.stop or 0
     end
-    self:RefreshLoggedPlates(entry.name)
+    self:RefreshLoggedPlates(entry.name, destGUID)
 end
 
--- What the log knows of the unit of a plate, when its name leaves no doubt.
+-- Mobs of one name are told apart from the moment each is the target or under the mouse: its plate is its own until
+-- it hides. A target is the better proof of the two.
+local candidate, candidateGUID, candidateSince, nextIdentify = nil, nil, 0, 0
+
+function NP:ForgetMob(frame)
+    if frame._bpMobGUID then mobPlates[frame._bpMobGUID] = nil end
+    frame._bpMobGUID, frame._bpMobByTarget = nil, nil
+end
+
+local function SameHealth(frame, unit)
+    local _, top = frame.oldHealthBar:GetMinMaxValues()
+    local maximum = UnitHealthMax(unit)
+    return top > 0 and maximum > 0 and math.abs(frame.oldHealthBar:GetValue() / top - UnitHealth(unit) / maximum) < 0.02
+end
+
+function NP:BindMob(frame, unit)
+    local guid, byTarget = UnitGUID(unit), unit == "target"
+    local old = guid and mobPlates[guid]
+    if not guid or not SameHealth(frame, unit) then return end
+    if old == frame then frame._bpMobByTarget = frame._bpMobByTarget or byTarget return end
+    if not byTarget and (frame._bpMobByTarget or old and old._bpMobByTarget) then return end
+    if old then self:ForgetMob(old); self:Update_Auras(old, "identified") end
+    self:ForgetMob(frame)
+    frame._bpMobGUID, frame._bpMobByTarget = guid, byTarget
+    mobPlates[guid] = frame
+    self:Update_Auras(frame, "identified")
+end
+
+-- The client dims every plate but the one of the target, some frames after the target changes: one plate alone must
+-- stand out, twice in a row.
+function NP:IdentifyTarget()
+    local now = GetTime()
+    if now < nextIdentify then return end
+    nextIdentify = now + 0.1
+    local guid = self.db.auras.fromLog ~= false and UnitExists("target") and UnitGUID("target")
+    local known = guid and mobPlates[guid]
+    if not guid or known and known._bpMobByTarget then candidate = nil return end
+    local found
+    for frame in pairs(self.VisiblePlates) do
+        if self:IsNativeTargetNPCPlate(frame) then
+            if found then candidate = nil return end
+            found = frame
+        end
+    end
+    if not found or found ~= candidate or guid ~= candidateGUID then
+        candidate, candidateGUID, candidateSince = found, guid, now
+    elseif now - candidateSince >= 0.1 then
+        self:BindMob(found, "target")
+    end
+end
+
+-- What the log knows of the unit of a plate: of that very mob if it is known, or when its name leaves no doubt.
 function NP:GetLoggedAuras(frame)
     local byGUID = self.db.auras.fromLog ~= false and loggedByName[frame.UnitName or ""]
     if not byGUID then return nil end
+    local own = frame._bpMobGUID
+    if own then
+        if byGUID[own] then PruneLogged(own, GetTime()) end
+        return byGUID[own] and #byGUID[own].list > 0 and byGUID[own] or nil
+    end
     local function IsPlayer(plate)
         return (plate.UnitType == "ENEMY_PLAYER" or plate.UnitType == "FRIENDLY_PLAYER") and not self:IsMirrorImage(plate)
     end
@@ -453,6 +521,12 @@ local function ScanFriendlyAuras(frame, unit, db, records, pool)
     end
 end
 
+local function SetIconText(region, text)
+    if region._bpText == text then return end
+    region._bpText = text
+    region:SetText(text)
+end
+
 local function ConfigureIcon(icon, db)
     if icon._bpAuraConfigured then return end
     icon._bpAuraConfigured = true
@@ -542,7 +616,7 @@ local function IconOnUpdate(self, elapsed)
     UpdateAuraSwipe(self, remaining, db)
 
     if AuraOption(db,self._bpAuraSlot,"showDuration") and self.Duration then
-        self.Duration:SetText(FormatTime(remaining, db.showDecimals ~= false))
+        SetIconText(self.Duration, FormatTime(remaining, db.showDecimals ~= false))
         if db.colorTransition ~= false then
             self.Duration:SetTextColor(TimeColor(remaining))
         end
@@ -574,8 +648,8 @@ local function ConstructIcon(parent)
         self.expiration = nil
         self.duration = nil
         self.elapsed = nil
-        self.Duration:SetText("")
-        self.Count:SetText("")
+        SetIconText(self.Duration, "")
+        SetIconText(self.Count, "")
         self._bpAuraDB = nil
         self._bpAuraSlot = nil
         if self.Swipe then self.Swipe:Hide() end
@@ -897,8 +971,7 @@ local function ApplyRecordToIcon(icon, record, db, size, slotDB)
 
     ConfigurePriorityText(icon, slotDB, db)
 
-    icon.Duration:SetText("")
-    icon.Count:SetText("")
+    local time, count = "", ""
     icon.type = record.type
     icon.duration = record.duration
     icon.expiration = record.expiration
@@ -909,13 +982,15 @@ local function ApplyRecordToIcon(icon, record, db, size, slotDB)
     if AuraOption(db,slotDB,"showDuration") and record.expiration and record.expiration > 0 then
         local remaining = record.expiration - GetTime()
         if remaining > 0 then
-            icon.Duration:SetText(FormatTime(remaining, db.showDecimals ~= false))
+            time = FormatTime(remaining, db.showDecimals ~= false)
             if db.colorTransition ~= false then icon.Duration:SetTextColor(TimeColor(remaining)) end
         end
     end
     if AuraOption(db,slotDB,"showStacks") and record.count and record.count > 1 then
-        icon.Count:SetText(tostring(record.count))
+        count = tostring(record.count)
     end
+    SetIconText(icon.Duration, time)
+    SetIconText(icon.Count, count)
 
     if record.expiration and record.expiration > 0 and record.duration and record.duration > 0 then
         UpdateAuraSwipe(icon, record.expiration - GetTime(), db)
@@ -1068,7 +1143,7 @@ function NP:Update_Auras_Priority(frame, records, db, unitDB, unit)
     local center, left, right, other = SelectPriorityAuras(records, auras)
     local parent = frame.Health or frame
     local isPet = frame.UnitType == "ENEMY_PET" or frame.UnitType == "FRIENDLY_PET" or self:GetMinion(frame)
-    local places = isPet and db.petPlaces or nil
+    local places = isPet and db.petPlaces or IsNPCUnitType(frame.UnitType) and db.npcPlaces or nil
     local shown = 0
     shown = shown + RenderGroup(auras,parent,center,db,"center",auras.priorityCenterIcons,places)
     shown = shown + RenderGroup(auras,parent,left,db,"left",auras.priorityLeftIcons,places)
@@ -1260,7 +1335,8 @@ end
 function NP:RenderTestAuras(frame)
     if not frame or not frame.Auras then return false end
 
-    local db, unitDB, enabled = GetAuraSettings(self.db, frame.UnitType == "FRIENDLY_PET" and "FRIENDLY_PET" or "ENEMY_PLAYER")
+    local db, unitDB, enabled = GetAuraSettings(self.db,
+        (frame.UnitType == "FRIENDLY_PET" or frame.previewAuras and frame.UnitType == "ENEMY_NPC") and frame.UnitType or "ENEMY_PLAYER")
     if not enabled then return false end
 
     local auras = frame.Auras
@@ -1456,9 +1532,13 @@ end
 function NP:RefreshAurasForUnit(eventUnit)
     if not eventUnit or not UnitExists(eventUnit) then return end
 
+    local guid = UnitGUID(eventUnit)
     for frame in pairs(self.VisiblePlates) do
         local own, cast = frame.unit, frame.castbarUnit
-        local unit = (own and UnitIsUnit(own, eventUnit) or cast and UnitIsUnit(cast, eventUnit)) and self:GetAuraUnit(frame)
+        local same
+        if frame.isGroupUnit and frame.guid and guid then same = frame.guid == guid   -- a raid: no need to ask for each
+        else same = own and UnitIsUnit(own, eventUnit) or cast and UnitIsUnit(cast, eventUnit) end
+        local unit = same and self:GetAuraUnit(frame)
         if unit and UnitIsUnit(unit, eventUnit) then
             self:Update_Auras(frame, "UNIT_AURA", eventUnit)
         end

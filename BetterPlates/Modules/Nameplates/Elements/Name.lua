@@ -137,7 +137,6 @@ function NP:Update_Name(frame)
     -- Positive Y moves up, negative Y moves down.
     local y = (db.yOffset or 0) + 2
 
-    name:SetJustifyH(justify)
     local relPoint = "TOP" .. (point == "BOTTOMLEFT" and "LEFT" or point == "BOTTOMRIGHT" and "RIGHT" or "")
     local x = db.xOffset or 0
     if name._bpLayoutPoint ~= point
@@ -145,6 +144,7 @@ function NP:Update_Name(frame)
         or name._bpLayoutRelPoint ~= relPoint
         or name._bpLayoutX ~= x
         or name._bpLayoutY ~= y then
+        name:SetJustifyH(justify)
         name:ClearAllPoints()
         name:SetPoint(point, parent or frame, relPoint, x, y)
         name._bpLayoutPoint = point

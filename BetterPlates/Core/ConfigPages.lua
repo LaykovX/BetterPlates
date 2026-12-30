@@ -148,7 +148,7 @@ end)
 
 -- A row of tabs: the pages reached from one entry of the list.
 local function Tabs(p, pages)
-    p:Columns(3)
+    p:Columns(#pages)
     for _, page in ipairs(pages) do
         p:Tab(page[2], function() return Config.currentPage == page[1] end, function() Config:Select(page[1]) end)
     end
@@ -235,7 +235,7 @@ Config:AddPage("totems", "Totems", function(p)
 end)
 
 -- Buffs and debuffs: a page for each kind of plate, and one group at a time to place.
-local AURA_PAGES = {{"auras", "Enemies"}, {"aurasPets", "Pets and summons"}, {"aurasAllies", "Allies"}}
+local AURA_PAGES = {{"auras", "Enemies"}, {"aurasNPC", "Enemy NPCs"}, {"aurasPets", "Pets and summons"}, {"aurasAllies", "Allies"}}
 local AURA_GROUPS = {{"center", "Crowd control"}, {"left", "Interrupts"}, {"right", "Defensives"}, {"bottom", "Your debuffs"}}
 
 local function AuraGroups(p, path)
@@ -262,13 +262,18 @@ local function EditAuras(group) return function() BP.AuraManager:Open(group or C
 Config:AddPage("auras", "Buffs and debuffs", function(p)
     Tabs(p, AURA_PAGES)
     p:Check("Show on enemies", "auras.enable")
-    p:Check("On NPCs", "auras.units.npcTarget.enable", nil, "auras.enable")
-    p:Check("Hide the permanent ones", "auras.hidePermanent", "On pets and summons too.")
-    p:Check("Without targeting them", "auras.fromLog", "From the combat log. The time left is an estimate, and it is missing until the aura has been seen once on a target.")
+    p:Check("Hide the permanent ones", "auras.hidePermanent", "On NPCs, pets and summons too.")
+    p:Check("Without targeting them", "auras.fromLog", "From the combat log. The time left is an estimate, and it is missing until the aura has been seen once on a target. Enemies with the same name are told apart once each one has been your target or under the mouse.")
     AuraGroups(p, "auras.priority.")
-    p:Button("Spells of this group", EditAuras(), "The same spells count on pets and summons.")
+    p:Button("Spells of this group", EditAuras(), "The same spells count on NPCs, pets and summons.")
     p:Button("Blacklist", EditAuras("blacklist"))
 end)
+
+Config:AddPage("aurasNPC", "Buffs and debuffs", function(p)
+    Tabs(p, AURA_PAGES)
+    p:Check("Show on enemy NPCs", "auras.units.npcTarget.enable", "Friendly NPCs follow this page too.")
+    AuraGroups(p, "auras.npcPlaces.")
+end, "auras")
 
 Config:AddPage("aurasPets", "Buffs and debuffs", function(p)
     Tabs(p, AURA_PAGES)

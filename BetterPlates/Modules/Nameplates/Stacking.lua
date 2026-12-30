@@ -71,18 +71,18 @@ function NP:UpdateStacking(elapsed)
     for i = #placed, 1, -1 do placed[i] = nil end
     for frame in pairs(self.VisiblePlates) do
         local x, y
-        if active and Stacks(frame) then x, y = Bottom(frame:GetParent()) end
+        local plate = frame:GetParent()
+        if active and Stacks(frame) then x, y = Bottom(plate) end
         if y then
             local s = frame._bpStack
             if not s then s = {offset = 0, plateID = frame.plateID, frame = frame}; frame._bpStack = s end
             -- The bar hangs from the top of the plate, and plates have different heights.
-            s.x, s.y, s.top = x, y, y + frame:GetParent():GetHeight()
+            s.x, s.y, s.top = x, y, y + plate:GetHeight()
             s.key = s.top + (s.offset > 1 and STICKY or 0)
             s.width, s.height = PlateRoom(frame)
             list[#list + 1] = s
         else
             -- Not stacked, but raised to cover the icon of the pet; its bar may leave the screen like any other.
-            local plate = frame:GetParent()
             local lift = plate._bpLift or 0
             if lift > 0 then x, y = Bottom(plate) end
             if y then
@@ -96,13 +96,14 @@ function NP:UpdateStacking(elapsed)
     table.sort(list, ByHeight)
 
     local top = WorldFrame:GetHeight()
+    local abs, stackH, stackV = math.abs, db.stackH, db.stackV
     local ease = math.min(1, (elapsed or 0) * SPEED)
     for i, s in ipairs(list) do
         -- placed is sorted from low to high, so one pass finds the first free place above.
         local y, at = s.top, #placed + 1
         for j, other in ipairs(placed) do
-            local near = math.abs(s.x - other.x) < (s.width + other.width) / 2 * db.stackH
-            local gap = (s.height + other.height) / 2 * db.stackV
+            local near = abs(s.x - other.x) < (s.width + other.width) / 2 * stackH
+            local gap = (s.height + other.height) / 2 * stackV
             if near and y > other.final - gap and y < other.final + gap then y = other.final + gap end
         end
         s.final = y

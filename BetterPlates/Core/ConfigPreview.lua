@@ -57,7 +57,7 @@ local SAMPLES = {
         {name = "Mirror Image", type = "FRIENDLY_NPC", reaction = 5}, {name = "Spirit Wolf", type = "FRIENDLY_NPC", reaction = 5}},
     totems = {{name = "Tremor Totem", type = "ENEMY_NPC", reaction = 2}, {name = "Grounding Totem", type = "ENEMY_NPC", reaction = 2},
         {name = "Mana Tide Totem", type = "FRIENDLY_NPC", reaction = 5}},
-    auras = {MAGE, PRIEST, {name = "Broken Tooth", type = "FRIENDLY_PET", reaction = 5}},
+    auras = {MAGE, PRIEST, {name = "Broken Tooth", type = "FRIENDLY_PET", reaction = 5}, HOSTILE},
     profile = {MAGE, PRIEST, HOSTILE},
     cast = {MAGE, {name = "Garrosh", type = "ENEMY_PLAYER", reaction = 2, class = "WARRIOR", cast = "PROTECTED"}},
 }

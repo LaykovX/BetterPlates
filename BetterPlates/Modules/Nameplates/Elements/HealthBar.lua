@@ -182,7 +182,7 @@ function NP:Update_HealthBar(frame)
     local db = self:GetLayoutUnitDB(frame)
     if db and db.health and db.health.enable == true then
         if not frame.Health:IsShown() then frame.Health:Show() end
-        self:Refresh_HealthOutline(frame)
+        ApplyHealthOutline(frame.Health, db.health)
     else
         if frame.Health:IsShown() then frame.Health:Hide() end
         HideHealthOutline(frame.Health)
@@ -190,7 +190,8 @@ function NP:Update_HealthBar(frame)
 end
 
 HideHealthOutline = function(healthBar)
-    if not healthBar then return end
+    if not healthBar or healthBar._bpOutlineHidden then return end
+    healthBar._bpOutlineHidden = true
     if healthBar.OutlineTop then healthBar.OutlineTop:Hide() end
     if healthBar.OutlineBottom then healthBar.OutlineBottom:Hide() end
     if healthBar.OutlineLeft then healthBar.OutlineLeft:Hide() end
@@ -217,11 +218,6 @@ ApplyHealthOutline = function(healthBar, db)
     local c = outline.color or {r = 0, g = 0, b = 0}
     local r, g, b = c.r or 0, c.g or 0, c.b or 0
 
-    if healthBar.OutlineTop.SetDrawLayer then healthBar.OutlineTop:SetDrawLayer("OVERLAY", 2) end
-    if healthBar.OutlineBottom.SetDrawLayer then healthBar.OutlineBottom:SetDrawLayer("OVERLAY", 2) end
-    if healthBar.OutlineLeft.SetDrawLayer then healthBar.OutlineLeft:SetDrawLayer("OVERLAY", 2) end
-    if healthBar.OutlineRight.SetDrawLayer then healthBar.OutlineRight:SetDrawLayer("OVERLAY", 2) end
-
     local growth = outline.growth or "IN"
     local outward = growth == "OUT"
     if healthBar._bpOutlineT == t
@@ -231,6 +227,11 @@ ApplyHealthOutline = function(healthBar, db)
         and healthBar._bpOutlineGrowth == growth then
         return
     end
+    if healthBar.OutlineTop.SetDrawLayer then healthBar.OutlineTop:SetDrawLayer("OVERLAY", 2) end
+    if healthBar.OutlineBottom.SetDrawLayer then healthBar.OutlineBottom:SetDrawLayer("OVERLAY", 2) end
+    if healthBar.OutlineLeft.SetDrawLayer then healthBar.OutlineLeft:SetDrawLayer("OVERLAY", 2) end
+    if healthBar.OutlineRight.SetDrawLayer then healthBar.OutlineRight:SetDrawLayer("OVERLAY", 2) end
+    healthBar._bpOutlineHidden = nil
     healthBar._bpOutlineT = t
     healthBar._bpOutlineR = r
     healthBar._bpOutlineG = g
